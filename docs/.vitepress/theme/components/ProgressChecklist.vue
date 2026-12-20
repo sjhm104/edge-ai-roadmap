@@ -11,25 +11,27 @@ interface MilestoneItem {
   link?: string
 }
 
-const STORAGE_KEY = 'edge_ai_studio_progress_v1'
+const STORAGE_KEY = 'edge_ai_studio_progress_v2'
 
 const milestones: MilestoneItem[] = [
-  { id: 'w1', week: 'Week 01', phase: 'Phase 1 · 图与算力基础', title: '理解端侧异构架构与 Roofline 算术强度计算', deliverable: '能手算常见卷积与矩阵乘究竟卡在算力还是 DRAM 带宽', link: '/tutorials/01-mindset-and-arch.html' },
-  { id: 'w2', week: 'Week 02', phase: 'Phase 1 · 图与算力基础', title: '掌握 NCHW / NHWC / NC4HW4 内存排布与张量步长', deliverable: '用 C++17 手写一个支持连续/非连续切片与转置的轻量 Tensor 类', link: '/tutorials/02-dl-and-model-arch.html' },
-  { id: 'w3', week: 'Week 03', phase: 'Phase 1 · 图与算力基础', title: 'PyTorch 模型导出 ONNX 与 Netron 计算图剖析', deliverable: '独立导出 YOLOv8 / ResNet 动态 Batch ONNX 并完成 onnxsim 化简', link: '/tutorials/03-onnx-and-graph-opt.html' },
-  { id: 'w4', week: 'Week 04', phase: 'Phase 1 · 图与算力基础', title: '手写 Python 脚本改写 ONNX 图与 Conv+BN 权重融合', deliverable: '对比融合前后推理输出最大绝对误差 < 1e-5', link: '/tutorials/03-onnx-and-graph-opt.html' },
-  { id: 'w5', week: 'Week 05', phase: 'Phase 2 · 量化与压缩深水区', title: '精通对称/非对称 INT8 量化数学推导与校准算法', deliverable: '自己用 NumPy/C++ 实现 MinMax 与 KL 散度校准量化器', link: '/tutorials/04-quantization-deep-dive.html' },
-  { id: 'w6', week: 'Week 06', phase: 'Phase 2 · 量化与压缩深水区', title: '攻克 INT8 量化掉点：逐层敏感度分析与混合精度', deliverable: '完成实战项目 P2：将掉点模型的精度损失拉回 0.5% 以内', link: '/projects/p2-quantization-rescue.html' },
-  { id: 'w7', week: 'Week 07', phase: 'Phase 2 · 量化与压缩深水区', title: '掌握 QAT（量化感知训练）伪量化节点微调流程', deliverable: '对轻量检测或分类模型跑通 5 个 Epoch QAT 并导出 QDQ ONNX', link: '/tutorials/04-quantization-deep-dive.html' },
-  { id: 'w8', week: 'Week 08', phase: 'Phase 3 · 推理引擎与板端 NPU', title: 'NCNN / ONNX Runtime / TensorRT C++17 生产级封装', deliverable: '编写零内存泄漏的 RAII 推理接口并通过 Valgrind/ASAN 检查', link: '/tutorials/05-inference-engines.html' },
-  { id: 'w9', week: 'Week 09', phase: 'Phase 3 · 推理引擎与板端 NPU', title: '交叉编译与国产 NPU（RK3588 RKNN）全链路上板', deliverable: '在开发板上跑通 INT8 NPU 推理，对比 CPU 与 NPU 延迟及功耗', link: '/tutorials/06-npu-toolchain-rknn.html' },
-  { id: 'w10', week: 'Week 10', phase: 'Phase 3 · 推理引擎与板端 NPU', title: '板端 DMA Zero-Copy 零拷贝 API 与 RGA 硬件预处理', deliverable: '消除 CPU↔NPU 额外 memcpy，端到端单帧耗时再降 30%+', link: '/tutorials/06-npu-toolchain-rknn.html' },
-  { id: 'w11', week: 'Week 11', phase: 'Phase 3 · 推理引擎与板端 NPU', title: '手写 ARM NEON SIMD 向量化指令与 CUDA 入门算子', deliverable: '完成 RGB 归一化与 SGEMM 的 NEON 加速并通过 Benchmark 验证', link: '/tutorials/07-simd-neon-cuda.html' },
-  { id: 'w12', week: 'Week 12', phase: 'Phase 3 · 推理引擎与板端 NPU', title: '完成项目 P3：从零手写 C++17 轻量推理框架 Mini-Infer', deliverable: '实现计算图拓扑执行与卷积加速，形成 GitHub 高含金量代表作', link: '/projects/p3-custom-simd-operators.html' },
-  { id: 'w13', week: 'Week 13', phase: 'Phase 4 · 高吞吐系统与端侧大模型', title: '构建 Arena 内存池与多线程无锁双缓冲推理流水线', deliverable: '打满 RK3588 三核 NPU，完成项目 P1 工业边缘视觉巡检网关', link: '/projects/p1-edge-vision-gateway.html' },
-  { id: 'w14', week: 'Week 14', phase: 'Phase 4 · 高吞吐系统与端侧大模型', title: '端侧小大模型（Qwen 1.5B/3B）GGUF / RKLLM 本地部署', deliverable: '深入理解 KV Cache 与 Prefill/Decode，完成项目 P4 流式推理终端', link: '/projects/p4-edge-llm-assistant.html' },
-  { id: 'w15', week: 'Week 15', phase: 'Phase 4 · 高吞吐系统与端侧大模型', title: 'Linux perf 火焰图与 NPU Profiler 性能瓶颈闭环调优', deliverable: '输出一份含延迟分解、带宽利用率与内存峰值的专业调优报告', link: '/tutorials/08-cpp-pipeline-engineering.html' },
-  { id: 'w16', week: 'Week 16', phase: 'Phase 4 · 高吞吐系统与端侧大模型', title: '简历重构、GitHub 作品集打磨与高频面试真题模拟', deliverable: '锁定智驾 Tier1 / 机器人 / 芯片 SDK / AIoT 岗位开启精准投递', link: '/roadmap/interview-guide.html' }
+  { id: 'm01', week: 'Week 01', phase: '模块一 · 底座与硬件', title: 'CH01-02：配齐 WSL2/Conda/CMake 环境并吃透 Roofline 访存模型', deliverable: '跑通 C++ 算术强度计算器，定位 CPU/NPU 瓶颈类型', link: '/tutorials/01-env-and-toolchain.html' },
+  { id: 'm02', week: 'Week 02', phase: '模块一 · 底座与硬件', title: 'CH03：掌握现代 C++17 RAII、内存对齐与多线程并发内功', deliverable: '写出零裸指针 RAII 封装与大核绑定多线程测试', link: '/tutorials/03-modern-cpp-for-ai.html' },
+  { id: 'm03', week: 'Week 03', phase: '模块二 · 算子与数学', title: 'CH04-05：张量内存布局与 CNN 经典算子逐层推导', deliverable: '手写 64 字节对齐 Tensor 类与数值稳定 Softmax/Conv 验证', link: '/tutorials/04-tensor-and-memory-layout.html' },
+  { id: 'm04', week: 'Week 04', phase: '模块二 · 算子与数学', title: 'CH06：吃透目标检测全链路（Letterbox / YOLOv8 DFL / NMS）', deliverable: '独立用 C++ 写出保比例 Letterbox 逆映射与 Class-Aware NMS', link: '/tutorials/06-vision-yolo-pipeline.html' },
+  { id: 'm05', week: 'Week 05', phase: '模块二 · 算子与数学', title: 'CH07：吃透 Transformer 与端侧小大模型（RMSNorm / RoPE / KV Cache）', deliverable: '算出 Qwen-1.5B KV Cache 显存并理解 Prefill/Decode 瓶颈差异', link: '/tutorials/07-transformer-and-slm-math.html' },
+  { id: 'm06', week: 'Week 06', phase: '模块三 · 图与量化', title: 'CH08：ONNX 导出排坑、Conv+BN 离线融合与手工截断手术', deliverable: '导出截断尾部后的三尺度 YOLOv8n ONNX 并在 Netron 验收', link: '/tutorials/08-onnx-and-graph-surgery.html' },
+  { id: 'm07', week: 'Week 07', phase: '模块三 · 图与量化', title: 'CH09-10：INT8 定点算术、KL 散度校准与逐层余弦/SQNR 掉点诊断', deliverable: '完成 EdgeVision-GW Step 1：自动化混合精度救回掉点精度', link: '/projects/edgevision-gw/step1-model-and-quant.html' },
+  { id: 'm08', week: 'Week 08', phase: '模块四 · 底层加速', title: 'CH11：Im2Col 与四代进化 Cache 分块 SGEMM 矩阵乘优化', deliverable: '在本地 PC 实测分块矩阵乘较朴素三层循环提速 10 倍以上', link: '/tutorials/11-im2col-and-gemm-opt.html' },
+  { id: 'm09', week: 'Week 09', phase: '模块四 · 底层加速', title: 'CH12：双平台 SIMD 向量化（x86 AVX2 & ARM NEON）', deliverable: '手写 RGB 归一化与 FMA 点积 SIMD 算子并通过误差校验', link: '/tutorials/12-simd-neon-and-avx2.html' },
+  { id: 'm10', week: 'Week 10', phase: '模块四 · 底层加速', title: 'CH13：推理引擎内核（DAG Kahn 拓扑排序 + Arena 内存规划）', deliverable: '实现张量生灭区间染色算法，峰值内存占用压缩 75%+', link: '/tutorials/13-engine-internals-memory-plan.html' },
+  { id: 'm11', week: 'Week 11', phase: '旗舰项目二 · MiniInfer', title: 'MiniInfer Step 1-2：对齐 Tensor、权重导出器与四代 SGEMM/INT8 核', deliverable: '离线折叠并导出真实 ResNet-18 权重，跑通所有基础与卷积算子单测', link: '/projects/mini-infer/step1-tensor-and-weights.html' },
+  { id: 'm12', week: 'Week 12', phase: '旗舰项目二 · MiniInfer', title: 'MiniInfer Step 3-4：装配完整 ResNet-18 与 Transformer 算子验证', deliverable: '零第三方框架跑出真实图像 Top-1 分类（与 PyTorch 误差 < 1e-5）', link: '/projects/mini-infer/step4-transformer-test-bench.html' },
+  { id: 'm13', week: 'Week 13', phase: '模块五 · 工业与板端', title: 'CH14-15：CUDA 基础与主流推理引擎（ORT / NCNN / TensorRT）封装', deliverable: '完成统一推理接口 IInferBackend 及 ONNX Runtime 生产级封装', link: '/tutorials/15-ort-ncnn-tensorrt.html' },
+  { id: 'm14', week: 'Week 14', phase: '模块五 · 工业与板端', title: 'CH16：国产 NPU 架构与 RK3588 RKNN DMA-BUF 零拷贝全链路', deliverable: '理解并实现 RKNN 零拷贝输入输出与 CPU 算子回退排查', link: '/tutorials/16-npu-rknn-zero-copy.html' },
+  { id: 'm15', week: 'Week 15', phase: '模块五 · 工业与板端', title: 'CH17-18：三级保序流水线、工业规约、现代 CMake 与 ASan 排障', deliverable: '掌握对象池并发架构、aarch64 交叉编译与 perf 火焰图定位', link: '/tutorials/17-pipeline-protocol-profiling.html' },
+  { id: 'm16', week: 'Week 16', phase: '旗舰项目一 · EdgeVision-GW', title: 'EdgeVision-GW Step 2-3：SIMD 预处理、多后端与三级并发流水线', deliverable: '跑通单帧与多 Worker 异步推理，验证无锁/有界队列零 malloc', link: '/projects/edgevision-gw/step2-preprocess-and-postprocess.html' },
+  { id: 'm17', week: 'Week 17', phase: '旗舰项目一 · EdgeVision-GW', title: 'EdgeVision-GW Step 4：紧凑二进制告警协议栈联调与全链路压测', deliverable: '联调 C++ 网关与 Python 模拟主站，输出四轮优化 FPS/延迟对比表', link: '/projects/edgevision-gw/step4-protocol-and-build.html' },
+  { id: 'm18', week: 'Week 18', phase: '求职冲刺收官', title: '打磨两大 GitHub 开源仓库、重构简历与 15 道面试母题演练', deliverable: '锁定智驾 Tier1 / 机器人 / 国产芯片 SDK / 工业视觉岗位投递', link: '/roadmap/interview-guide.html' }
 ]
 
 const completed = ref<string[]>([])
@@ -73,7 +75,7 @@ const percent = computed(() =>
     <div class="checklist-header">
       <div>
         <span class="checklist-badge">INTERACTIVE TRACKER · 本地自动保存</span>
-        <h4>16 周端侧 AI 转型打卡清单</h4>
+        <h4>18 周端侧 AI 体系化通关打卡清单</h4>
       </div>
       <div class="checklist-stats">
         <strong>{{ completed.length }} / {{ milestones.length }} ({{ percent }}%)</strong>
@@ -112,7 +114,7 @@ const percent = computed(() =>
           class="milestone-go"
           @click.stop
         >
-          精读 →
+          进入 →
         </a>
       </div>
     </div>
