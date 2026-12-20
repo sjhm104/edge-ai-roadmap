@@ -70,6 +70,28 @@ const resources: ResourceItem[] = [
     url: 'https://github.com/mlc-ai/mlc-llm'
   },
   {
+    title: 'google-ai-edge / LiteRT-LM',
+    category: '推理引擎',
+    tag: 'Android · WebGPU · LLGuidance 约束解码',
+    desc: 'Google AI Edge 面向端侧生成式大模型的官方编排运行时，采用 .litertlm 自包含包（权重+分词器+元数据），覆盖 Android、ChromeOS、WebGPU 与 Apple Silicon。',
+    url: 'https://github.com/google-ai-edge/LiteRT-LM',
+    mustRead: true
+  },
+  {
+    title: 'vllm-project / vllm',
+    category: '推理引擎',
+    tag: '本地工作站 MoE · 高吞吐服务',
+    desc: '面向工作站/单节点 GPU 部署 Qwen3.5、Qwen4-35B-A3B、Mistral-5-Nano 等混合架构与 MoE 模型的高吞吐推理服务引擎（含 PagedAttention 与推理模式解析）。',
+    url: 'https://github.com/vllm-project/vllm'
+  },
+  {
+    title: 'sgl-project / sglang',
+    category: '推理引擎',
+    tag: 'RadixAttention 前缀复用 · 结构化输出',
+    desc: '高性能本地大模型推理框架，以 RadixAttention 自动前缀复用和极速约束解码闻名，适合与 llama.cpp 做工作站吞吐基准对比。',
+    url: 'https://github.com/sgl-project/sglang'
+  },
+  {
     title: 'google-ai-edge / LiteRT (TFLite)',
     category: '推理引擎',
     tag: 'Android · MCU 超低功耗',
