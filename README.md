@@ -1,20 +1,24 @@
-# Edge AI Studio · 端侧 AI 部署工程全景指南
+# Edge AI Studio · 双主线端侧 AI 部署工程全景指南
 
-> 专为 **C/C++ 与底层通信/嵌入式背景工程师** 打造的端侧 AI 部署完整教学与工程实战网站。  
+> 专为 **C/C++ 与底层通信/嵌入式背景工程师** 打造的端侧 AI 部署完整教学与工程实战网站——同时覆盖 **传统视觉/NPU 工业落地** 与 **2026 端侧大模型/混合架构/稀疏 MoE（层级 B C++ 工程化）**。  
 > 在线访问：**[https://sjhm104.github.io/edge-ai-roadmap/](https://sjhm104.github.io/edge-ai-roadmap/)**
 
-## 核心架构：18 章严密教程 × 2 大全源码旗舰项目
+## 核心架构：六大模块 24 章教程 × 3 大全源码旗舰项目
 
-- **18 周全景学习路径**：明确每一章前置教程与实战项目模块的 1-to-1 依赖关系，内置本地进度打卡与本科求职 15 道面试母题精讲。
-- **5 大模块 · 18 章体系化核心教程**：覆盖 WSL2/交叉编译环境、Roofline 硬件模型、现代 C++17 推理内功、张量内存布局、CNN/YOLOv8(Letterbox/DFL/NMS)/Transformer(RoPE/KV-Cache) 算子数学、ONNX 图手术、PTQ/KL/QAT/INT4 量化与掉点诊断、Im2Col+Cache 分块 GEMM、x86 AVX2 & ARM NEON 双平台 SIMD、DAG 拓扑与 Arena 内存规划、CUDA 入门、ORT/NCNN/TensorRT/RKNN 零拷贝及高吞吐并发流水线与现代 CMake。
-- **2 大零省略旗舰实战项目**（每项目含 5 篇完整分步工程手册，所有头文件/源码/构建脚本/测试工具全部提供）：
-  1. **EdgeVision-GW**：高吞吐工业边缘视觉推理引擎与紧凑二进制告警通信网关（PC ONNX Runtime 零硬件成本跑通 + RK3588 三核 NPU 零拷贝无缝切换）。
-  2. **MiniInfer**：零第三方 AI 依赖纯手写现代 C++17 神经网络推理框架（真实跑通 PyTorch ResNet-18 精度对齐 `< 1e-5` + 四代进化 GEMM + INT8 定点核 + Transformer KV-Cache）。
-- **62 项可分类检索权威资源全景**：主流推理引擎、芯片原厂 NPU SDK、手写轮子神库、MIT 6.5940 / MLC 公开课与性能剖析工具直达链接。
+- **24 周双主线学习路径**：明确每一章教程与三大项目的 1-to-1 依赖关系，内置本地进度打卡与双轨求职面试指南。
+- **6 大模块 · 24 章体系化核心教程**：涵盖环境工具链、Roofline、C++17 推理内功、Tensor/CNN/YOLOv8、Transformer、**Gated DeltaNet 混合线性注意力与 QSA**、**稀疏 MoE 与 PLE/Engram 查表、原生多模态与 MTP**、ONNX 图手术、INT8/KL/混合精度、**GGUF/imatrix/AWQ/KV-Cache 量化**、Im2Col+分块 GEMM、AVX2/NEON 双平台 SIMD、DAG 与 Arena 内存池、CUDA 入门、ORT/NCNN/TensorRT/RKNN、**`llama.cpp` 原生 C API 与 MoE 卸载**、**ExecuTorch/MNN-LLM/LiteRT-LM/RKLLM 横评**、**Prefix Cache/Thinking 分离/GBNF 工具调用**、流水线规约与现代 CMake。
+- **3 大零省略旗舰实战项目**（各含 5 篇完整分步工程手册）：
+  1. **EdgeVision-GW**：工业边缘视觉推理引擎与 `0x68`/CRC16 通信网关（PC ORT + RK3588 NPU 零拷贝）。
+  2. **MiniInfer**：零第三方 AI 依赖纯手写 C++17 推理内核（ResNet-18 误差 `< 1e-5` + 四代 GEMM + INT8 + Arena + KV-Cache）。
+  3. **EdgeLLM-Runtime**：层级 B 端侧大模型 C++ 推理引擎（`libllama` RAII + `Qwen3.5/Qwen4-35B-A3B/Mistral-5-Nano` 内存精算器 + 混合状态 Prefix Cache + Thinking 流式分离 + GBNF Tool Calling + TTFT/TPS 压测）。
+- **权威资源全景**：一站式检索推理引擎、芯片 NPU SDK、端侧 LLM 运行时、公开神课与剖析工具。
 
-## 本地预览与构建
+## 本地预览与单次推送（避免 GitHub Actions 邮件刷屏）
 
 ```bash
 npm install
-npm run docs:dev
+npm run docs:dev   # 本地热更新预览
+npm run docs:build # 本地生产构建校验
 ```
+
+每次修改完成后，建议通过本地 `git add -A && git commit -m "..." && git push` **单次合并推送**，仅触发 1 次 GitHub Pages 构建。
