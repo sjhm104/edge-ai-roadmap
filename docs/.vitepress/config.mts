@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Edge AI Studio',
-  description: '面向 C/C++ 工程师的端侧 AI 部署与异构推理全景指南',
+  description: '面向 C/C++ 工程师的端侧 AI 部署全景体系：18 章深度教程 + 2 大可完整复现旗舰项目',
   base: '/edge-ai-roadmap/',
   cleanUrls: false,
   lastUpdated: true,
@@ -27,48 +27,64 @@ export default defineConfig({
       {
         text: '学习路径',
         items: [
-          { text: '16 周转型全景路线图', link: '/roadmap/' },
+          { text: '18 周转型全景路线与课程依赖表', link: '/roadmap/' },
           { text: '本科突围与高频面试真题', link: '/roadmap/interview-guide' }
         ]
       },
       {
-        text: '核心教程',
+        text: '18 章核心教程',
         items: [
           {
-            text: '基础与图优化',
+            text: '模块一 · 工程底座与硬件体系',
             items: [
-              { text: '01 · 端侧硬件体系与 Roofline 模型', link: '/tutorials/01-mindset-and-arch' },
-              { text: '02 · 写给 C++ 工程师的网络与内存布局', link: '/tutorials/02-dl-and-model-arch' },
-              { text: '03 · ONNX 中间表示与计算图融合', link: '/tutorials/03-onnx-and-graph-opt' }
+              { text: '01 · 开发环境搭建与端侧工具链全景', link: '/tutorials/01-env-and-toolchain' },
+              { text: '02 · 端侧异构硬件架构与 Roofline 模型', link: '/tutorials/02-hardware-and-roofline' },
+              { text: '03 · 面向 AI 推理的现代 C++17 核心内功', link: '/tutorials/03-modern-cpp-for-ai' }
             ]
           },
           {
-            text: '量化与推理引擎',
+            text: '模块二 · 算子数学与计算细节',
             items: [
-              { text: '04 · 模型量化原理与掉点急救 SOP', link: '/tutorials/04-quantization-deep-dive' },
-              { text: '05 · 主流推理引擎与 C++17 封装实战', link: '/tutorials/05-inference-engines' },
-              { text: '06 · 国产 NPU 架构与 RKNN 板端零拷贝', link: '/tutorials/06-npu-toolchain-rknn' }
+              { text: '04 · 张量内存布局与 C++ Tensor 底层实现', link: '/tutorials/04-tensor-and-memory-layout' },
+              { text: '05 · CNN 经典算子逐层拆解', link: '/tutorials/05-cnn-operators-math' },
+              { text: '06 · 目标检测全链路：YOLOv8、Letterbox、DFL 与 NMS', link: '/tutorials/06-vision-yolo-pipeline' },
+              { text: '07 · Transformer 与端侧大模型算子全景', link: '/tutorials/07-transformer-and-slm-math' }
             ]
           },
           {
-            text: '异构加速与端侧大模型',
+            text: '模块三 · 计算图与量化深水区',
             items: [
-              { text: '07 · ARM NEON 指令集与 CUDA 算子加速', link: '/tutorials/07-simd-neon-cuda' },
-              { text: '08 · 高吞吐 C++ 内存池与多线程流水线', link: '/tutorials/08-cpp-pipeline-engineering' },
-              { text: '09 · 端侧大模型（SLM）部署与极致压缩', link: '/tutorials/09-on-device-llm' },
-              { text: '10 · 现代 CMake、交叉编译与工程化交付', link: '/tutorials/10-build-and-cross-compile' }
+              { text: '08 · ONNX 图机制、导出排坑与手工手术', link: '/tutorials/08-onnx-and-graph-surgery' },
+              { text: '09 · 模型量化原理：定点算术与校准算法', link: '/tutorials/09-quantization-principles' },
+              { text: '10 · 量化掉点诊断、混合精度与 INT4 分组量化', link: '/tutorials/10-quantization-rescue-and-int4' }
+            ]
+          },
+          {
+            text: '模块四 · 底层算子与内核加速',
+            items: [
+              { text: '11 · 矩阵乘优化圣经：Im2Col 与 Cache 分块 GEMM', link: '/tutorials/11-im2col-and-gemm-opt' },
+              { text: '12 · SIMD 向量化：ARM NEON 与 x86 AVX2 双平台', link: '/tutorials/12-simd-neon-and-avx2' },
+              { text: '13 · 推理引擎内核：DAG 调度与静态内存规划', link: '/tutorials/13-engine-internals-memory-plan' },
+              { text: '14 · CUDA GPU 异构编程入门', link: '/tutorials/14-cuda-fundamentals' }
+            ]
+          },
+          {
+            text: '模块五 · 工业引擎与板端交付',
+            items: [
+              { text: '15 · 主流引擎：ONNX Runtime、NCNN 与 TensorRT', link: '/tutorials/15-ort-ncnn-tensorrt' },
+              { text: '16 · 国产 NPU 架构与 RK3588 RKNN 零拷贝', link: '/tutorials/16-npu-rknn-zero-copy' },
+              { text: '17 · 高吞吐并发流水线、工业规约与 Profiling', link: '/tutorials/17-pipeline-protocol-profiling' },
+              { text: '18 · 现代 CMake、交叉编译、ASan 与工业交付', link: '/tutorials/18-cmake-cross-compile-delivery' }
             ]
           }
         ]
       },
       {
-        text: '实战项目',
+        text: '旗舰实战项目',
         items: [
-          { text: '实战项目总览与开发板选型', link: '/projects/' },
-          { text: 'P1 · 工业边缘视觉巡检智能网关', link: '/projects/p1-edge-vision-gateway' },
-          { text: 'P2 · INT8 量化掉点诊断与混合精度工具', link: '/projects/p2-quantization-rescue' },
-          { text: 'P3 · 从零手写 C++17 / NEON 推理内核', link: '/projects/p3-custom-simd-operators' },
-          { text: 'P4 · 端侧离线大模型 C++ 流式推理终端', link: '/projects/p4-edge-llm-assistant' }
+          { text: '项目总览与百元实验室选型', link: '/projects/' },
+          { text: '项目一 · EdgeVision-GW 边缘视觉推理与通信网关', link: '/projects/edgevision-gw/' },
+          { text: '项目二 · MiniInfer 从零手写 C++17 推理引擎', link: '/projects/mini-infer/' }
         ]
       },
       { text: '资源全景', link: '/resources/' }
@@ -80,61 +96,100 @@ export default defineConfig({
           text: '转型战略与路线规划',
           collapsed: false,
           items: [
-            { text: '16 周转型全景路线图', link: '/roadmap/' },
+            { text: '18 周转型全景路线与课程依赖表', link: '/roadmap/' },
             { text: '本科突围与高频面试真题', link: '/roadmap/interview-guide' }
           ]
         },
         {
-          text: '快速跳转',
+          text: '直达实战与课程',
           collapsed: false,
           items: [
-            { text: '进入第 1 章核心教程 →', link: '/tutorials/01-mindset-and-arch' },
-            { text: '浏览 4 大简历实战项目 →', link: '/projects/' }
+            { text: '从第 01 章开始系统学习 →', link: '/tutorials/01-env-and-toolchain' },
+            { text: '旗舰项目 1 · EdgeVision-GW →', link: '/projects/edgevision-gw/' },
+            { text: '旗舰项目 2 · MiniInfer 推理引擎 →', link: '/projects/mini-infer/' }
           ]
         }
       ],
 
       '/tutorials/': [
         {
-          text: '第一部分 · 体系认知与图表示',
+          text: '模块一 · 工程底座与硬件体系',
           collapsed: false,
           items: [
-            { text: '01 · 端侧硬件体系与 Roofline 模型', link: '/tutorials/01-mindset-and-arch' },
-            { text: '02 · 写给 C++ 工程师的网络与内存布局', link: '/tutorials/02-dl-and-model-arch' },
-            { text: '03 · ONNX 中间表示与计算图融合', link: '/tutorials/03-onnx-and-graph-opt' }
+            { text: '01 · 开发环境搭建与端侧工具链全景', link: '/tutorials/01-env-and-toolchain' },
+            { text: '02 · 端侧异构硬件架构与 Roofline 模型', link: '/tutorials/02-hardware-and-roofline' },
+            { text: '03 · 面向 AI 推理的现代 C++17 核心内功', link: '/tutorials/03-modern-cpp-for-ai' }
           ]
         },
         {
-          text: '第二部分 · 模型压缩与推理框架',
+          text: '模块二 · 算子数学与计算细节',
           collapsed: false,
           items: [
-            { text: '04 · 模型量化原理与掉点急救 SOP', link: '/tutorials/04-quantization-deep-dive' },
-            { text: '05 · 主流推理引擎与 C++17 封装实战', link: '/tutorials/05-inference-engines' },
-            { text: '06 · 国产 NPU 架构与 RKNN 板端零拷贝', link: '/tutorials/06-npu-toolchain-rknn' }
+            { text: '04 · 张量内存布局与 C++ Tensor 底层实现', link: '/tutorials/04-tensor-and-memory-layout' },
+            { text: '05 · CNN 经典算子逐层拆解', link: '/tutorials/05-cnn-operators-math' },
+            { text: '06 · 目标检测全链路：YOLOv8、Letterbox、DFL 与 NMS', link: '/tutorials/06-vision-yolo-pipeline' },
+            { text: '07 · Transformer 与端侧大模型算子全景', link: '/tutorials/07-transformer-and-slm-math' }
           ]
         },
         {
-          text: '第三部分 · 底层加速与系统工程',
+          text: '模块三 · 计算图与量化深水区',
           collapsed: false,
           items: [
-            { text: '07 · ARM NEON 指令集与 CUDA 算子加速', link: '/tutorials/07-simd-neon-cuda' },
-            { text: '08 · 高吞吐 C++ 内存池与多线程流水线', link: '/tutorials/08-cpp-pipeline-engineering' },
-            { text: '09 · 端侧大模型（SLM）部署与极致压缩', link: '/tutorials/09-on-device-llm' },
-            { text: '10 · 现代 CMake、交叉编译与工程化交付', link: '/tutorials/10-build-and-cross-compile' }
+            { text: '08 · ONNX 图机制、导出排坑与手工手术', link: '/tutorials/08-onnx-and-graph-surgery' },
+            { text: '09 · 模型量化原理：定点算术与校准算法', link: '/tutorials/09-quantization-principles' },
+            { text: '10 · 量化掉点诊断、混合精度与 INT4 分组量化', link: '/tutorials/10-quantization-rescue-and-int4' }
+          ]
+        },
+        {
+          text: '模块四 · 底层算子与内核加速',
+          collapsed: false,
+          items: [
+            { text: '11 · 矩阵乘优化圣经：Im2Col 与 Cache 分块 GEMM', link: '/tutorials/11-im2col-and-gemm-opt' },
+            { text: '12 · SIMD 向量化：ARM NEON 与 x86 AVX2 双平台', link: '/tutorials/12-simd-neon-and-avx2' },
+            { text: '13 · 推理引擎内核：DAG 调度与静态内存规划', link: '/tutorials/13-engine-internals-memory-plan' },
+            { text: '14 · CUDA GPU 异构编程入门', link: '/tutorials/14-cuda-fundamentals' }
+          ]
+        },
+        {
+          text: '模块五 · 工业引擎与板端交付',
+          collapsed: false,
+          items: [
+            { text: '15 · 主流引擎：ONNX Runtime、NCNN 与 TensorRT', link: '/tutorials/15-ort-ncnn-tensorrt' },
+            { text: '16 · 国产 NPU 架构与 RK3588 RKNN 零拷贝', link: '/tutorials/16-npu-rknn-zero-copy' },
+            { text: '17 · 高吞吐并发流水线、工业规约与 Profiling', link: '/tutorials/17-pipeline-protocol-profiling' },
+            { text: '18 · 现代 CMake、交叉编译、ASan 与工业交付', link: '/tutorials/18-cmake-cross-compile-delivery' }
           ]
         }
       ],
 
       '/projects/': [
         {
-          text: '端到端板端实战项目',
+          text: '实战总览',
           collapsed: false,
           items: [
-            { text: '项目总览与百元实验室搭建', link: '/projects/' },
-            { text: 'P1 · 工业边缘视觉巡检智能网关', link: '/projects/p1-edge-vision-gateway' },
-            { text: 'P2 · INT8 量化掉点诊断与混合精度工具', link: '/projects/p2-quantization-rescue' },
-            { text: 'P3 · 从零手写 C++17 / NEON 推理内核', link: '/projects/p3-custom-simd-operators' },
-            { text: 'P4 · 端侧离线大模型 C++ 流式推理终端', link: '/projects/p4-edge-llm-assistant' }
+            { text: '项目总览与百元硬件实验室', link: '/projects/' }
+          ]
+        },
+        {
+          text: '旗舰项目一 · EdgeVision-GW',
+          collapsed: false,
+          items: [
+            { text: '总览 · 架构蓝图与目录结构', link: '/projects/edgevision-gw/' },
+            { text: 'Step 1 · YOLOv8 图手术与 INT8 量化诊断', link: '/projects/edgevision-gw/step1-model-and-quant' },
+            { text: 'Step 2 · 双平台 SIMD 预处理与 DFL/NMS 后处理', link: '/projects/edgevision-gw/step2-preprocess-and-postprocess' },
+            { text: 'Step 3 · 多后端推理引擎与三级保序流水线', link: '/projects/edgevision-gw/step3-backend-and-pipeline' },
+            { text: 'Step 4 · 工业规约服务、CMake 构建与性能压测', link: '/projects/edgevision-gw/step4-protocol-and-build' }
+          ]
+        },
+        {
+          text: '旗舰项目二 · MiniInfer 推理引擎',
+          collapsed: false,
+          items: [
+            { text: '总览 · 从零手写推理引擎蓝图', link: '/projects/mini-infer/' },
+            { text: 'Step 1 · 对齐 Tensor、权重导出与 mmap 加载器', link: '/projects/mini-infer/step1-tensor-and-weights' },
+            { text: 'Step 2 · 基础算子库与四代进化 SGEMM/INT8 核', link: '/projects/mini-infer/step2-ops-and-gemm' },
+            { text: 'Step 3 · DAG 拓扑执行器与 Arena 内存复用规划', link: '/projects/mini-infer/step3-graph-and-memory-pool' },
+            { text: 'Step 4 · Transformer 算子、精度验证与压测运行', link: '/projects/mini-infer/step4-transformer-test-bench' }
           ]
         }
       ],
@@ -144,7 +199,7 @@ export default defineConfig({
           text: '精选生态与资料库',
           collapsed: false,
           items: [
-            { text: '60+ 权威开源仓库与学习资源', link: '/resources/' }
+            { text: '62 项权威开源仓库与学习资源', link: '/resources/' }
           ]
         }
       ]
@@ -160,7 +215,7 @@ export default defineConfig({
       options: {
         translations: {
           button: {
-            buttonText: '搜索教程、算子、项目',
+            buttonText: '搜索教程、算子、项目源码',
             buttonAriaLabel: '搜索文档'
           },
           modal: {
