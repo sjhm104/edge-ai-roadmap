@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="chipBg" x1="12" y1="10" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D1D1F"/>
+      <stop offset="55%" stop-color="#2C2C2E"/>
+      <stop offset="100%" stop-color="#121214"/>
+    </linearGradient>
+    <linearGradient id="neuralAccent" x1="28" y1="28" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2997FF"/>
+      <stop offset="50%" stop-color="#5E5CE6"/>
+      <stop offset="100%" stop-color="#30D158"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#chipBg)" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+  <rect x="33" y="33" width="54" height="54" rx="14" stroke="url(#neuralAccent)" stroke-width="3.2"/>
+  <circle cx="48" cy="48" r="4.2" fill="#2997FF"/>
+  <circle cx="72" cy="48" r="4.2" fill="#5E5CE6"/>
+  <circle cx="48" cy="72" r="4.2" fill="#5E5CE6"/>
+  <circle cx="72" cy="72" r="4.2" fill="#30D158"/>
+  <circle cx="60" cy="60" r="5.5" fill="#F5F5F7"/>
+  <path d="M48 48L60 60M72 48L60 60M48 72L60 60M72 72L60 60" stroke="url(#neuralAccent)" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M42 6V14M60 6V14M78 6V14M42 106V114M60 106V114M78 106V114M6 42H14M6 60H14M6 78H14M106 42H114M106 60H114M106 78H114" stroke="#86868B" stroke-width="3" stroke-linecap="round"/>
+</svg>
