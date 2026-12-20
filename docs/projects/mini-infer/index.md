@@ -118,10 +118,10 @@ mini-infer/
 
 | 实战步骤 | 核心交付件 | 对应前置教程 | 关键验收指标 |
 | :--- | :--- | :--- | :--- |
-| **[Step 1 · 张量与权重加载](/projects/mini-infer/step1-tensor-and-weights)** | `export_resnet18.py`、`tensor.hpp`、`weight_loader.hpp` | [03 现代 C++](/tutorials/03-modern-cpp-for-ai)、[04 Tensor 布局](/tutorials/04-tensor-and-memory-layout)、[08 图融合](/tutorials/08-onnx-and-graph-surgery) | 融合后 PyTorch 误差 `< 1e-5`；`.minibin` 42 个张量 64B 对齐 |
-| **[Step 2 · 算子与四代 GEMM](/projects/mini-infer/step2-ops-and-gemm)** | `gemm_kernels.{hpp,cpp}`、`operator.hpp`、`ops_basic.cpp` | [05 CNN 算子](/tutorials/05-cnn-operators-math)、[09 量化定点](/tutorials/09-quantization-principles)、[11 GEMM 分块](/tutorials/11-im2col-and-gemm-opt)、[12 SIMD](/tutorials/12-simd-neon-and-avx2) | V3 较 V0 提速 `15x~25x`；INT8 定点量化余弦相似度 `> 0.999` |
-| **[Step 3 · DAG 图与 Arena 规划](/projects/mini-infer/step3-graph-and-memory-pool)** | `memory_planner.hpp`、`graph.{hpp,cpp}`、`resnet18_builder.cpp` | [13 推理引擎内核与内存规划](/tutorials/13-engine-internals-memory-plan) | ResNet-18 激活峰值内存从 `13.12 MB` 压缩至 `3.83 MB`（省 `70.8%`，推理 0 次 `malloc`） |
-| **[Step 4 · Transformer、验精与压测](/projects/mini-infer/step4-transformer-test-bench)** | `ops_transformer.cpp`、`run_resnet18.cpp`、`bench_gemm.cpp`、`test_transformer.cpp`、`CMakeLists.txt` | [07 Transformer 与 SLM](/tutorials/07-transformer-and-slm-math)、[18 现代 CMake](/tutorials/18-cmake-cross-compile-delivery) | ResNet-18 全链路对齐 PyTorch（`max_abs_err < 1e-5`）；KV-Cache 增量解码误差 `< 1e-5` |
+| **[Step 1 · 张量与权重加载](/projects/mini-infer/step1-tensor-and-weights)** | `export_resnet18.py`、`tensor.hpp`、`weight_loader.hpp` | [03 现代 C++](/tutorials/03-modern-cpp-for-ai)、[04 Tensor 布局](/tutorials/04-tensor-and-memory-layout)、[08 图融合](/tutorials/10-onnx-and-graph-surgery) | 融合后 PyTorch 误差 `< 1e-5`；`.minibin` 42 个张量 64B 对齐 |
+| **[Step 2 · 算子与四代 GEMM](/projects/mini-infer/step2-ops-and-gemm)** | `gemm_kernels.{hpp,cpp}`、`operator.hpp`、`ops_basic.cpp` | [05 CNN 算子](/tutorials/05-cnn-operators-math)、[09 量化定点](/tutorials/11-quantization-principles)、[11 GEMM 分块](/tutorials/14-im2col-and-gemm-opt)、[12 SIMD](/tutorials/15-simd-neon-and-avx2) | V3 较 V0 提速 `15x~25x`；INT8 定点量化余弦相似度 `> 0.999` |
+| **[Step 3 · DAG 图与 Arena 规划](/projects/mini-infer/step3-graph-and-memory-pool)** | `memory_planner.hpp`、`graph.{hpp,cpp}`、`resnet18_builder.cpp` | [13 推理引擎内核与内存规划](/tutorials/16-engine-internals-memory-plan) | ResNet-18 激活峰值内存从 `13.12 MB` 压缩至 `3.83 MB`（省 `70.8%`，推理 0 次 `malloc`） |
+| **[Step 4 · Transformer、验精与压测](/projects/mini-infer/step4-transformer-test-bench)** | `ops_transformer.cpp`、`run_resnet18.cpp`、`bench_gemm.cpp`、`test_transformer.cpp`、`CMakeLists.txt` | [07 Transformer 与 SLM](/tutorials/07-transformer-and-slm-math)、[18 现代 CMake](/tutorials/24-cmake-cross-compile-delivery) | ResNet-18 全链路对齐 PyTorch（`max_abs_err < 1e-5`）；KV-Cache 增量解码误差 `< 1e-5` |
 
 准备好了吗？让我们从第一步开始，亲手打造 `MiniInfer` 的张量底座与离线权重融合管线。
 
