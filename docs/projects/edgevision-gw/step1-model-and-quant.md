@@ -189,7 +189,7 @@ if __name__ == "__main__":
 
 ## 3. 完整源码：`tools/quant_doctor.py`
 
-很多初学者把模型量化当成黑盒，量化完发现 mAP 狂掉却束手无策。`quant_doctor.py` 把我们在 [第 09 章](/tutorials/09-quantization-principles) 与 [第 10 章](/tutorials/10-quantization-rescue-and-int4) 学到的原理落地为一个**全自动量化医生**：
+很多初学者把模型量化当成黑盒，量化完发现 mAP 狂掉却束手无策。`quant_doctor.py` 把我们在 [第 09 章](/tutorials/11-quantization-principles) 与 [第 10 章](/tutorials/12-quantization-rescue-and-int4) 学到的原理落地为一个**全自动量化医生**：
 
 1. **预处理 100% 与 C++ 对齐**：`ImageFolderCalibReader` 严格执行 `pad=114` 的双线性 Letterbox、RGB 通道顺序与 `/ 255.0`，绝不出现“校准时忘了做 Letterbox 导致量化缩放因子偏斜”的隐性 Bug。
 2. **静态 QDQ INT8 基准量化**：调用 `onnxruntime.quantization.quantize_static`（`QuantFormat.QDQ`、`per_channel=True`）生成全 INT8 基准模型。
