@@ -903,7 +903,7 @@ python tools/export_resnet18.py --out-dir assets
 
 ### 2. 编译全部 C++17 目标
 
-**Linux / macOS / WSL2 / ARM 开发板：**
+**Linux（VMware Ubuntu / 原生 / WSL2）/ macOS / ARM 开发板：**
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
