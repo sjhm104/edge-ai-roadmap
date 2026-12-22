@@ -1,11 +1,11 @@
 ---
 title: 第 01 章：开发环境搭建与端侧工具链全景
-description: 从零构建 Windows 11 WSL2 / Linux 双轨端侧 AI 工程环境，配齐 Python 导出链路、C++17 宿主机/ARM64 交叉编译链、OpenCV、ONNX Runtime C++ SDK 与可视化调试三件套。
+description: 从零构建 VMware Ubuntu（兼顾 WSL2 / 原生 Linux）双轨端侧 AI 工程环境，配齐 Python 导出链路、C++17 宿主机/ARM64 交叉编译链、OpenCV、ONNX Runtime C++ SDK 与可视化调试三件套。
 ---
 
 # 第 01 章：开发环境搭建与端侧工具链全景
 
-> **本章定位**：工欲善其事，必先利其器。在真正手写 C++ 张量、解析 ONNX 计算图和编译 `EdgeVision-GW` / `MiniInfer` 之前，你必须拥有一套**干净、可复现、与工业生产完全一致**的双轨开发环境。
+> **本章定位**：工欲善其事，必先利其器。在真正手写 C++ 张量、解析 ONNX 计算图、部署 `Qwen3.5` 端侧大模型和编译 `EdgeVision-GW` / `MiniInfer` / `EdgeLLM-Runtime` 之前，你必须拥有一套**干净、可复现、与工业生产完全一致**的双轨开发环境。
 
 对于有 C/C++ 和嵌入式/工业通信规约背景的工程师来说，端侧 AI 部署的工作流与传统工业网关开发极其相似：
 
@@ -19,10 +19,10 @@ description: 从零构建 Windows 11 WSL2 / Linux 双轨端侧 AI 工程环境�
 │   轨道 A：Python 算法与图工具侧    │      轨道 B：C++17 端侧工程与编译侧  │
 │  ───────────────────────────────  │  ─────────────────────────────────  │
 │  • Miniconda / venv (Python 3.10) │  • g++ / clang++ (C++17 / -O3)      │
-│  • PyTorch (CPU / CUDA)           │  • CMake (>= 3.20) + Ninja          │
+│  • PyTorch (CPU / 云端 CUDA)       │  • CMake (>= 3.20) + Ninja          │
 │  • Ultralytics (YOLOv8)           │  • aarch64-linux-gnu-g++ + QEMU     │
 │  • onnx / onnxsim / onnxruntime   │  • OpenCV 4 C++ (libopencv-dev)     │
-│  • Netron (拓扑可视化)             │  • ONNX Runtime C++ SDK             │
+│  • ModelScope / HF (GGUF 下载)    │  • ORT C++ SDK / llama.cpp (libllama)│
 │                                   │  • VS Code + clangd + Godbolt       │
 └───────────────────────────────────┴─────────────────────────────────────┘
                       │                               ▲
@@ -31,56 +31,64 @@ description: 从零构建 Windows 11 WSL2 / Linux 双轨端侧 AI 工程环境�
 
 ---
 
-## 1.1 操作系统基座：WSL2 与原生 Linux 零坑配置
+## 1.1 操作系统基座：VMware Ubuntu（首选推荐）与备选方案
 
-端侧 AI 的工业交付目标绝大多数是 **Linux（x86_64 服务器或 ARM64 嵌入式板卡，如 RK3588 / Jetson Orin / 地平线 RDK）**。如果你主力机是 Windows 11，强烈推荐使用 **WSL2 + Ubuntu 22.04 LTS**（或 24.04 LTS），它拥有完整的 Linux 内核、原生 `perf`/`gdb`/交叉编译生态，甚至可以直通宿主机 NVIDIA GPU（CUDA）。
+端侧 AI 的工业交付目标绝大多数是 **Linux（x86_64 服务器或 ARM64 嵌入式板卡，如 RK3588 / Jetson Orin / 地平线 RDK）**。在 Windows 主力机上，**VMware Workstation + Ubuntu 22.04 LTS** 是最贴合嵌入式与板卡开发习惯的底座：USB 串口直通、固定网段 SSH 联调开发板、完整 `systemd` 环境、装芯片 SDK（如 `rknn-toolkit2`）前拍**快照（Snapshot）**随时回滚，都非常省心。
 
-### 1.1.1 安装与初始化 WSL2 (Ubuntu 22.04)
+### 1.1.1 VMware Ubuntu 22.04 LTS 推荐配置与避坑
 
-在 Windows 11 中以管理员身份打开 **PowerShell**，执行：
+| 配置项 | 推荐值 | 工程原因 |
+| :--- | :--- | :--- |
+| **镜像版本** | **Ubuntu 22.04 LTS (Desktop 或 Server)** | 国产 NPU 工具链（如 `rknn-toolkit2`）、OpenCV 4 与 ONNX Runtime 兼容性最稳 |
+| **内存 (RAM)** | **12 GB～16 GB**（最低 8 GB） | 编译 C++ 模板、做量化校准或加载 `Qwen3.5-4B` 时避免 OOM 崩溃 |
+| **处理器** | **4～8 核**（至少留 2 核给 Windows 宿主） | 留足宿主调度余量，跑 `OpenMP` 或多线程 TPS 压测时数据更稳定 |
+| **虚拟磁盘** | **80 GB～100 GB**（精简/动态置备） | PyTorch + OpenCV + `llama.cpp` 编译产物 + GGUF 模型权重轻松占 30～50 GB |
+| **网络模式** | **NAT**（或联调开发板时改用**桥接**） | NAT 省心联网；需要和局域网 RK3588 开发板互 Ping / SSH 时切桥接或加仅主机网卡 |
 
-```powershell
-# 1. 安装 WSL2 及 Ubuntu 22.04 LTS
-wsl --install -d Ubuntu-22.04
+装好系统后，先在 Ubuntu 终端执行两条关键自检：
 
-# 2. 查看已安装的发行版和 WSL 版本（确保 VERSION 为 2）
-wsl -l -v
+```bash
+# 1. 确认 CPU 虚拟化透传了 AVX2 指令集（影响 MiniInfer、EdgeVision-GW 与 llama.cpp 速度）
+grep -m1 -o avx2 /proc/cpuinfo
+
+# 2. 确认内存与磁盘余量，并确认当前目录位于 Linux 原生 ext4 分区
+free -h && df -h ~ && pwd
 ```
 
-安装完成后重启电脑，设置你的 Linux 用户名与密码。
-
-::: warning WSL2 的两个头号性能大坑（务必避开）
-1. **绝对不要把代码仓库放在 `/mnt/c/...` 或 `/mnt/d/...` 下编译！**
-   跨 Windows/Linux 文件系统的 9P 协议会让 `cmake` 和 `g++` 编译速度骤降 5~10 倍，且文件权限位会混乱。所有代码必须放在 Linux 原生路径下，例如 `~/workspace/edge-ai/`。
-2. **限制 WSL2 内存上限，防止编译 OpenCV 或大模型时吃光宿主机内存。**
-   在 Windows 用户目录 `C:\Users\<你的用户名>\.wslconfig` 创建配置文件：
-   ```ini
-   [wsl2]
-   memory=12GB
-   processors=8
-   swap=8GB
-   ```
-   保存后在 PowerShell 中执行 `wsl --shutdown` 重启生效。
+::: warning VMware 的三个头号性能与环境大坑（务必避开）
+1. **绝对不要把代码仓库放在 `/mnt/hgfs/...` 共享文件夹下编译！**
+   VMware 共享目录的跨系统 I/O 会让 `cmake` / `g++` 编译慢数倍，且容易触发软链接、文件权限位报错。所有代码和模型必须放在虚拟机原生 ext4 路径下，例如 `~/workspace/edge-ai/`。
+2. **普通 VMware 无法直通 Windows 宿主机的 NVIDIA 独显（GPU 限制说明）**
+   虚拟机内无法跑 `CUDA` / `TensorRT` / `llama.cpp -DGGML_CUDA=ON`，但**不影响本站 95%+ 章节及全部三大旗舰项目的 CPU / NPU 交叉编译链路**。学到 **第 17 章（CUDA）** 或想给大模型开 GPU 加速时，只需在 **Windows 本机**跑（`llama.cpp` 原生支持 Windows CUDA/Vulkan）或用免费 Google Colab / 按小时租云 GPU 即可，无需换掉 VMware。
+3. **养成拍快照（Snapshot）的习惯 & 留意虚拟化压测口径**
+   配完 1.1～1.4 节基础环境后立刻关机拍一张 `clean-base` 快照；以后装 `rknn-toolkit2` 等易冲突 SDK 前再拍一张，踩坑 10 秒回滚。另外，虚拟机里跑基准测试时绝对耗时受虚拟化层影响，**主要看优化前后的相对加速比**（如 `15x`），写报告时注明 `Ubuntu VMware CPU` 环境即可。
 :::
 
-### 1.1.2 系统更新与基础工程包
+::: info 备选方案：如果你使用的是 WSL2 或原生 Linux
+- **WSL2 (Ubuntu 22.04 LTS)**：PowerShell 执行 `wsl --install -d Ubuntu-22.04` 即可，同样避开 `/mnt/c/...` 跨盘编译，并在 `C:\Users\<你的用户名>\.wslconfig` 配置 `memory=12GB` 与 `processors=8` 后执行 `wsl --shutdown` 生效；WSL2 唯一额外优势是可直接穿透宿主机 NVIDIA 驱动跑 CUDA。
+- **原生双系统 Linux**：跳过虚拟化配置，直接从下方 1.1.2 节开始安装工程包。
+:::
 
-进入 Ubuntu 终端后，先更新软件源并安装基础开发工具：
+### 1.1.2 系统更新与基础工程包（含 SSH 服务）
+
+进入 Ubuntu 终端后，先更新软件源并安装基础开发工具与 `openssh-server`（供 Windows 宿主机 VS Code Remote-SSH 直连）：
 
 ```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y \
-  build-essential \
+  build-essential openssh-server \
   git curl wget unzip tar xz-utils \
   pkg-config ca-certificates software-properties-common \
   htop tree jq
+sudo systemctl enable --now ssh
+ip addr show | grep "inet "
 ```
 
 ---
 
 ## 1.2 C++17 宿主机与 ARM64 交叉编译工具链
 
-端侧推理引擎开发需要同时掌握 **本机 x86_64 调试编译** 与 **目标板 ARM64 交叉编译**。即便你手头暂时没有 RK3588 或树莓派开发板，通过安装 `qemu-user-static`，也可以在 x86 笔记本上直接运行 ARM64 指令集的可执行文件（包括验证第 12 章的 ARM NEON 汇编与 Intrinsics！）。
+端侧推理引擎开发需要同时掌握 **本机 x86_64 调试编译** 与 **目标板 ARM64 交叉编译**。即便你手头暂时没有 RK3588 或树莓派开发板，通过安装 `qemu-user-static`，也可以在 x86 虚拟机或笔记本上直接运行 ARM64 指令集的可执行文件（包括验证第 15 章的 ARM NEON 汇编与 Intrinsics！）。
 
 ### 1.2.1 安装编译器、构建系统与性能剖析工具
 
@@ -194,7 +202,7 @@ ls -la ~/third_party/onnxruntime/lib/
 ::: info 关于 `LD_LIBRARY_PATH` 与 `RPATH`
 在构建 C++ 程序链接 `libonnxruntime.so` 时，如果在运行时看到 `error while loading shared libraries: libonnxruntime.so.1.19.2: cannot open shared object file`，有两种解决方式：
 1. **临时运行**：`export LD_LIBRARY_PATH="$HOME/third_party/onnxruntime/lib:$LD_LIBRARY_PATH"`
-2. **工业交付最佳实践（推荐）**：在链接参数或 CMake 中写入 `RPATH`（如 `-Wl,-rpath,$HOME/third_party/onnxruntime/lib` 或 `$ORIGIN/../lib`），让二进制文件自带动态库搜索路径，详见第 18 章。
+2. **工业交付最佳实践（推荐）**：在链接参数或 CMake 中写入 `RPATH`（如 `-Wl,-rpath,$HOME/third_party/onnxruntime/lib` 或 `$ORIGIN/../lib`），让二进制文件自带动态库搜索路径，详见第 24 章。
 :::
 
 ---
@@ -224,19 +232,19 @@ conda activate edgeai
 
 ### 1.4.2 安装 PyTorch（CPU 版 / CUDA 版二选一）
 
-先确认本机是否有 NVIDIA GPU（WSL2 下只需在 Windows 宿主机装好 NVIDIA 显卡驱动即可，**不要在 WSL2 里重装 Linux 显卡驱动**）：
+先确认当前环境是否有可用 NVIDIA GPU（**普通 VMware 虚拟机内无独显直通，直接走情况 A 即可**；仅原生 Linux 或 WSL2 直通宿主机 NVIDIA 驱动时可走情况 B，且 WSL2 下**不要重装 Linux 显卡驱动**）：
 
 ```bash
 nvidia-smi
 ```
 
-- **情况 A：无 NVIDIA 独显 / 仅使用 CPU 学习（完全够跑通全书 18 章和两大项目）**
+- **情况 A：VMware 虚拟机 / 无 NVIDIA 独显 / 仅使用 CPU 学习（完全够跑通全书 24 章和三大项目 CPU 链路）**
 
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 ```
 
-- **情况 B：有 NVIDIA 独显且 `nvidia-smi` 显示 CUDA >= 12.1**
+- **情况 B：原生 Linux / WSL2 有 NVIDIA 独显且 `nvidia-smi` 显示 CUDA >= 12.1**
 
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
@@ -268,15 +276,15 @@ pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 
 在真正的端侧 AI 岗位上，除了编译器，下面三个工具你几乎每天都会打开：
 
-### 1. VS Code + Remote-WSL / Remote-SSH + `clangd`
+### 1. VS Code + Remote-SSH（VMware 黄金组合）+ `clangd`
 
 在 Windows 宿主机安装 **VS Code**，安装以下 4 个核心扩展：
-1. **WSL**（微软官方，无缝打开 WSL2 内的 Linux 文件夹）
-2. **Remote - SSH**（后续连接 RK3588 / Jetson / 树莓派开发板必备）
-3. **clangd**（LLVM 官方，配合 CMake `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 提供毫秒级代码补全与跳转）
-4. **CMake Tools**（一键配置、编译与单步调试 CMake 工程）
+1. **Remote - SSH**（**主力推荐**：直接通过 `ssh <ubuntu用户名>@<VMware_IP>` 连进 VMware 虚拟机开发，比操作虚拟机桌面流畅得多，后续连 RK3588 / Jetson / 树莓派也用同一套！）
+2. **clangd**（LLVM 官方，配合 CMake `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 提供毫秒级代码补全与跳转）
+3. **CMake Tools**（一键配置、编译与单步调试 CMake 工程）
+4. **WSL**（仅当你同时使用 WSL2 时按需安装）
 
-在 WSL2 的工作目录中执行 `code .`，即可自动拉起远程连接的 VS Code。
+连上 Remote-SSH 后，直接打开 `~/workspace/edge-ai/` 文件夹即可获得原生 Linux 编译与丝滑的桌面编辑体验（建议顺便配好 SSH 免密登录 `ssh-copy-id`）。
 
 ### 2. Netron：ONNX 计算图的“示波器”
 
@@ -293,7 +301,7 @@ pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 - 选择 `x86-64 gcc 12` 加上 `-O3 -mavx2 -mfma`，查看是否成功生成 `vfmadd231ps`；
 - 选择 `ARM64 gcc 12` 加上 `-O3 -march=armv8.2-a+dotprod`，查看是否成功生成 `fmla` 或 `sdot`。
 
-我们在第 11 章（GEMM 分块）和第 12 章（SIMD 向量化）会频繁使用它来验证编译器自动向量化是否生效。
+我们在第 14 章（GEMM 分块）和第 15 章（SIMD 向量化）会频繁使用它来验证编译器自动向量化是否生效。
 
 ---
 
@@ -492,7 +500,8 @@ verify_arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), sta
 
 | 检查项 | 验收命令 | 达标标准 |
 | :--- | :--- | :--- |
-| Linux 原生文件系统 | `pwd` | 位于 `/home/<user>/...`，非 `/mnt/c/...` |
+| Linux 原生文件系统 | `pwd` | 位于 `/home/<user>/...`，非 `/mnt/hgfs/...` 或 `/mnt/c/...` |
+| CPU AVX2 透传（VMware 必查） | `grep -m1 -o avx2 /proc/cpuinfo` | 输出 `avx2` |
 | C++17 宿主机编译 | `g++ --version` / `cmake --version` | GCC `>= 11`，CMake `>= 3.20` |
 | ARM64 交叉编译 + QEMU | `qemu-aarch64-static ./verify_arm64` | 打印 `10, 40, 90, 160` |
 | OpenCV 4 + ORT C++ SDK | `./verify_cpp` | 输出 `[1, 8, 16, 16]` 且无 `.so` 缺失报错 |
@@ -503,11 +512,14 @@ verify_arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), sta
 
 ## 1.7 常见排坑速查
 
-1. **WSL2 无法联网或 `wget` 下载 GitHub 超时**
-   - 在 Windows 11 23H2+ 中，可在 `.wslconfig` 启用镜像网络模式 `networkingMode=mirrored`，WSL2 将自动共享宿主机代理。
-2. **`onnxsim` 安装时报 `cmake` / `protobuf` 编译失败**
+1. **VMware 无法联网、`apt`/`wget` 下载 GitHub 超时或 VS Code SSH 连不上**
+   - 检查虚拟网络编辑器是否处于 **NAT 模式**（宿主机开启代理时可在 Ubuntu 内设置 `http_proxy` / `https_proxy` 指向宿主机 IP，或在 NAT 下确认 DNS 正常）；
+   - VS Code SSH 连不上时，先在 Ubuntu 执行 `sudo systemctl status ssh` 与 `ip addr show` 核对 IP，确认 22 端口已监听（WSL2 用户则可在 `.wslconfig` 启用 `networkingMode=mirrored`）。
+2. **VMware 内运行 `perf` 提示权限不足或不支持硬件计数器**
+   - 先执行 `sudo sysctl kernel.perf_event_paranoid=-1` 临时放宽权限；若虚拟机未透传硬件 PMU 计数器，在 VMware 虚拟机设置 → 处理器中勾选 **“虚拟化 CPU 性能计数器”**（Virtualize CPU performance counters），或改用软件采样事件 `perf record -e cpu-clock`。
+3. **`onnxsim` 安装时报 `cmake` / `protobuf` 编译失败**
    - 请确认当前激活的确实是 **Python 3.10** 的 `edgeai` 环境（Python 3.12/3.13 有时缺少 `onnxsim` 预编译 wheel），并先升级 `pip install -U pip setuptools wheel`。
-3. **运行 `./verify_cpp` 时报 `error while loading shared libraries: libonnxruntime.so`**
+4. **运行 `./verify_cpp` 时报 `error while loading shared libraries: libonnxruntime.so`**
    - 检查编译命令是否漏掉了 `-Wl,-rpath,"${ORT_ROOT}/lib"`，或者用 `ldd ./verify_cpp | grep onnx` 查看动态库解析路径。
 
 ---

@@ -126,7 +126,7 @@ install(TARGETS edgevision_gw RUNTIME DESTINATION .)
 
 ## 18.2 ARM64 交叉编译：`toolchain-aarch64.cmake` 完整模板
 
-在 x86-64 Linux 开发机（或 WSL2）上直接编译运行于 RK3588 / 树莓派 5 / Jetson Orin 的 ARM64 二进制，只需一份规范的 `toolchain-aarch64.cmake`：
+在 x86-64 Linux 开发机（VMware Ubuntu / 原生 / WSL2）上直接编译运行于 RK3588 / 树莓派 5 / Jetson Orin 的 ARM64 二进制，只需一份规范的 `toolchain-aarch64.cmake`：
 
 ```cmake
 # cmake/toolchain-aarch64.cmake

@@ -49,7 +49,7 @@ RK3588 集成了一颗强大的 **3 核异构 NPU（总算力 6 TOPS INT8，每�
 - 如果把 `mean_values=[[0, 0, 0]], std_values=[[255, 255, 255]]` 交给 `rknn-toolkit2` 离线折叠：板端推理时只需**直接把 `uint8` 原始 RGB 图像（仅 `1.2 MB`，且无需做任何浮点除法与 HWC→CHW 重排！）原封不动塞进 NPU DMA 内存**，硬件零开销瞬间完成！
 
 ```python
-# convert_yolov8_to_rknn.py  (在 x86 Linux 开发机 / WSL2 中运行)
+# convert_yolov8_to_rknn.py  (在 x86 Linux 开发机 / VMware Ubuntu / WSL2 中运行)
 from rknn.api import RKNN
 
 ONNX_MODEL = "yolov8n_headless.onnx"

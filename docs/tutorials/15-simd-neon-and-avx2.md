@@ -274,7 +274,7 @@ int32_t dot_product_i8(const int8_t* __restrict a,
 | **ARM64 RK3588** | `ARM64 gcc 12 (aarch64)` | `-O3 -march=armv8.2-a+dotprod` | **`ld3 {v0.16b, v1.16b, v2.16b}`**、**`fmla v0.4s`**、**`sdot v0.4s, v2.16b, v3.16b`** | 出现大量 `stp`/`ldp` 压栈出栈，或出现 `fmul + fadd` 未融合成 `fmla` |
 
 ::: tip 本地快速反汇编命令
-在自己的 Linux / WSL 终端编译完后，同样可以用一条命令直查汇编：
+在自己的 Linux（VMware / 原生 / WSL2）终端编译完后，同样可以用一条命令直查汇编：
 ```bash
 # x86-64 本地编译并查看核心函数反汇编
 g++ -O3 -mavx2 -mfma -c simd_ops.cpp -o simd_ops.o

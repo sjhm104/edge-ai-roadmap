@@ -544,7 +544,7 @@ Mistral-5-Nano (MoE)              OOM            OOM        12.2 t/s        86.9
 ## 9.7 课后实战与工程自检清单
 
 1. **计算 Batch 并集爆炸**：在 `SparseMoELayer` 中连续喂入 `32` 个不同随机向量 `x`，用 `std::set` 统计这 32 个 Token 合计触发了多少个不重复专家（在 `E=64, K=4` 下观察是否几乎触发了 60+ 个专家！），切身理解为什么服务端 MoE 必须做 `Token-to-Expert Dispatch`。
-2. **用 `mmap` 改造 `EngramNgramTable`**：在 Linux/WSL2 下把 `backing_store` 替换为先写盘再 `open()` + `mmap(..., PROT_READ, MAP_SHARED, ...)` + `madvise(MADV_RANDOM)`，对比有/无冷启动缺页时的延迟差异。
+2. **用 `mmap` 改造 `EngramNgramTable`**：在 Linux（VMware / 原生 / WSL2）下把 `backing_store` 替换为先写盘再 `open()` + `mmap(..., PROT_READ, MAP_SHARED, ...)` + `madvise(MADV_RANDOM)`，对比有/无冷启动缺页时的延迟差异。
 3. **工程自检清单**：
    - [ ] 能用 Roofline 准确区分 `Total Params`（RAM 容量墙）与 `Active Params`（Decode 带宽墙），解释为什么 `Qwen4-35B-A3B` 需要 ~33–36 GB 而非 3 GB。
    - [ ] 能解释 Batch=1 Decode 下 MoE 离散访存惩罚，以及为什么 `--cpu-moe` 混合卸载选择“把 4KB 激活传给 CPU 算”而非“把 MB 级专家权重拉进 GPU”。

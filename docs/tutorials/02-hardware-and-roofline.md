@@ -386,7 +386,7 @@ LLM Decode  (M=1,  INT4W)        27.53      6.58       3.99       87.73     57.1
 ## 2.6 课后实战练习
 
 1. **算术强度推导题**：在 `roofline_analyzer.cpp` 中新增一个 **Pointwise 1×1 Conv2d**（`cin=256, cout=256, h=28, w=28, k=1, groups=1`），对比它与 `Std Conv3x3` 和 `DW Conv3x3` 在 RK3588 NPU 上的瓶颈类型。
-2. **带宽实测题（预告第 04 章）**：在你的 WSL2 / Linux 上写一个 `float` 数组拷贝循环（数组大小分别设为 32 KB、512 KB 和 64 MB），用 `std::chrono::steady_clock` 测量这三种尺寸下的实际拷贝吞吐（GB/s），亲自观测数据突破 L1 Cache、L2 Cache 跌落到 DRAM 时的带宽悬崖。
+2. **带宽实测题（预告第 04 章）**：在你的 Linux（VMware / 原生 / WSL2）上写一个 `float` 数组拷贝循环（数组大小分别设为 32 KB、512 KB 和 64 MB），用 `std::chrono::steady_clock` 测量这三种尺寸下的实际拷贝吞吐（GB/s），亲自观测数据突破 L1 Cache、L2 Cache 跌落到 DRAM 时的带宽悬崖。
 3. **项目映射思考**：查阅 `EdgeVision-GW` 架构，思考如果摄像头送来的是 1080P NV12 数据，为什么我们宁愿用 RGA / SIMD 一次性把 `NV12 -> RGB + Letterbox + Normalize` 融合成一步，而不要调用 4 次独立的 OpenCV API？
 
 ---
