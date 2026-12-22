@@ -14,7 +14,7 @@ interface MilestoneItem {
 const STORAGE_KEY = 'edge_ai_studio_progress_v3'
 
 const milestones: MilestoneItem[] = [
-  { id: 'w01', week: 'Week 01', phase: '模块一 · 共同底座', title: 'CH01-02：WSL2/CMake/llama.cpp 环境与 Roofline 带宽账本', deliverable: '跑通算术强度计算器，算清 Dense 与 MoE 带宽拐点', link: '/tutorials/01-env-and-toolchain.html' },
+  { id: 'w01', week: 'Week 01', phase: '模块一 · 共同底座', title: 'CH01-02：VMware Ubuntu/WSL2/CMake 环境与 Roofline 带宽账本', deliverable: '跑通算术强度计算器，算清 Dense 与 MoE 带宽拐点', link: '/tutorials/01-env-and-toolchain.html' },
   { id: 'w02', week: 'Week 02', phase: '模块一 · 共同底座', title: 'CH03：面向 AI 推理的现代 C++17 核心内功', deliverable: '掌握 RAII 句柄封装、64B 对齐防伪共享与大核绑核', link: '/tutorials/03-modern-cpp-for-ai.html' },
   { id: 'w03', week: 'Week 03', phase: '模块二 · 视觉链路', title: 'CH04-05：张量内存布局与 CNN 经典算子逐层拆解', deliverable: '手写对齐 Tensor 与 NCHW/NHWC/NC4HW4 互转基准', link: '/tutorials/04-tensor-and-memory-layout.html' },
   { id: 'w04', week: 'Week 04', phase: '模块二 · 视觉链路', title: 'CH06：目标检测全链路（YOLOv8 / Letterbox / DFL / NMS）', deliverable: '独立用 C++ 写出保比例逆映射与 Class-Aware NMS', link: '/tutorials/06-vision-yolo-pipeline.html' },

@@ -57,9 +57,9 @@ const stackStages = [
 const modules = [
   {
     name: '模块一 · 工程底座与硬件体系（双主线共用）',
-    subtitle: '配齐 WSL2/交叉编译环境，建立 Dense 与 MoE 统一带宽瓶颈直觉，夯实 C++17 推理内功',
+    subtitle: '配齐 VMware Ubuntu / WSL2 交叉编译环境，建立 Dense 与 MoE 统一带宽瓶颈直觉，夯实 C++17 推理内功',
     items: [
-      { num: '01', title: '开发环境搭建与端侧工具链全景', desc: 'WSL2 / Conda / PyTorch / ONNX / CMake / llama.cpp 零坑配齐，纯 PC 起步直通板端 SSH。', link: '/tutorials/01-env-and-toolchain.html' },
+      { num: '01', title: '开发环境搭建与端侧工具链全景', desc: 'VMware Ubuntu / WSL2 / Conda / PyTorch / ONNX / CMake / llama.cpp 零坑配齐，直通板端 SSH。', link: '/tutorials/01-env-and-toolchain.html' },
       { num: '02', title: '端侧异构硬件架构与 Roofline 模型', desc: 'CPU/GPU/NPU 分工与 DRAM 带宽墙，手算卷积与大模型 Prefill/Decode 性能天花板。', link: '/tutorials/02-hardware-and-roofline.html' },
       { num: '03', title: '面向 AI 推理的现代 C++17 核心内功', desc: 'RAII 句柄管理、零拷贝 Move、64B 对齐防伪共享、多线程同步与大核绑定。', link: '/tutorials/03-modern-cpp-for-ai.html' }
     ]
