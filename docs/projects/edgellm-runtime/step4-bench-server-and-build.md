@@ -812,7 +812,7 @@ endif()
 
 ## 4. 全平台一键构建与运行命令
 
-### ① Linux / WSL2 x86_64 纯 CPU（AVX2）
+### ① Linux（VMware Ubuntu / 原生 / WSL2）x86_64 纯 CPU（AVX2）
 
 ```bash
 cmake -S . -B build \
