@@ -32,7 +32,7 @@ description: 面向 C/C++ 与工业通信工程师的双主线端侧 AI 三大�
 
 | 预算档位 | 推荐配置 | 能完整跑通哪些项目 / 模型 |
 | :--- | :--- | :--- |
-| **Tier 0 · 0 元起步** | 现有 PC（WSL2 Ubuntu 22.04/24.04，16GB+ RAM） | **100% 跑通全部三大项目代码**！视觉走 ONNX Runtime，大模型跑 `Qwen3.5-0.8B / 2B / 4B`（Q4 约 0.6–3 GB） |
+| **Tier 0 · 0 元起步** | 现有 PC（**VMware Ubuntu 22.04** / WSL2，建议分 12–16GB RAM） | **100% 跑通全部三大项目 CPU 链路**！视觉走 ONNX Runtime，大模型跑 `Qwen3.5-0.8B / 2B / 4B`（Q4 约 0.6–3 GB）；需跑 CUDA 时切 Windows 宿主机或云 GPU |
 | **Tier 1 · 350–650 元板端主力** | **RK3576 / RK3588（建议 8GB 内存版）** | `EdgeVision-GW` 三核 NPU 零拷贝压测 + `Qwen3.5-0.8B/2B/4B` ARM NEON/`RKLLM` 真机推理 |
 | **Tier 2 · 1800+ 元 CUDA 进阶** | **Jetson Orin Nano Super (8GB)** 或按小时租云端 RTX 4090/L4 | 练 `TensorRT`、CUDA 核函数与 `Qwen3.5-9B` GPU 全量加速 |
 | **Tier 3 · 大内存工作站（按需体验 MoE）** | 36GB–64GB+ 统一内存 Mac / 多卡工作站 / 租用高显存云机 | 实机部署 **`Qwen4-35B-A3B`**（`Q4_K_M` ~33–36 GB）与 **`Mistral-5-Nano`**（~55 GB）混合卸载与 MTP 压测 |
