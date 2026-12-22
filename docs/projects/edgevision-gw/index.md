@@ -142,7 +142,7 @@ edgevision-gw/
 
 ## 5. 环境前置自检命令
 
-在进入 Step 1 之前，请先创建工作目录并检查本机（推荐使用 **WSL2 Ubuntu 22.04** 或原生 Linux；Windows PowerShell 同样完全兼容）的编译器、CMake 与 Python 环境：
+在进入 Step 1 之前，请先创建工作目录并检查本机（推荐使用 **VMware Ubuntu 22.04**、原生 Linux 或 WSL2；Windows PowerShell 同样完全兼容）的编译器、CMake 与 Python 环境：
 
 ```bash
 # 1. 创建完整项目目录骨架
@@ -178,7 +178,7 @@ ls third_party/onnxruntime/lib/libonnxruntime.so
 ```
 
 ::: tip Windows 原生编译用户提示
-如果你不使用 WSL2，而是直接在 Windows 上使用 Visual Studio 2022 + CMake，请从 ONNX Runtime GitHub Releases 下载 `onnxruntime-win-x64-1.18.1.zip` 并解压到 `edgevision-gw/third_party/onnxruntime/`。本项目全部 C++ 代码（包括 `ort_backend.cpp` 宽字符路径与 `alarm_client.cpp` WinSock2 套接字）已原生兼容 Windows 与 Linux 双平台。
+如果你不使用 VMware/WSL2，而是直接在 Windows 上使用 Visual Studio 2022 + CMake，请从 ONNX Runtime GitHub Releases 下载 `onnxruntime-win-x64-1.18.1.zip` 并解压到 `edgevision-gw/third_party/onnxruntime/`。本项目全部 C++ 代码（包括 `ort_backend.cpp` 宽字符路径与 `alarm_client.cpp` WinSock2 套接字）已原生兼容 Windows 与 Linux 双平台。
 :::
 
 环境检查通过后，立刻进入 **[Step 1：YOLOv8 模型导出、ONNX 尾部手术与 INT8 量化诊断修复](/projects/edgevision-gw/step1-model-and-quant)**。
