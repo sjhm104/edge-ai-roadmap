@@ -145,16 +145,16 @@ edgellm-runtime/
 
 | `EdgeLLM-Runtime` 阶段 | 强依赖前置教程 | 复用的关键知识点 |
 | :--- | :--- | :--- |
-| **Step 1 · 模型量化与内存带宽精算** | [02 · 异构硬件与 Roofline 模型](/tutorials/02-hardware-and-roofline)<br>[07 · Transformer 与端侧大模型算子](/tutorials/07-transformer-and-slm-math)<br>[09 · 量化原理与定点算术](/tutorials/11-quantization-principles)<br>[10 · 量化掉点诊断与 INT4 分组量化](/tutorials/12-quantization-rescue-and-int4) | Memory-Bound Roofline 带宽上限推导、`Q4_K_M` 超块位宽开销、KV Cache 字节公式与 GQA/量化 KV 压缩 |
-| **Step 2 · C++17 `libllama` 引擎与状态缓存** | [03 · 面向 AI 推理的现代 C++17](/tutorials/03-modern-cpp-for-ai)<br>[04 · 张量内存布局](/tutorials/04-tensor-and-memory-layout)<br>[13 · 推理引擎内核与内存规划](/tutorials/16-engine-internals-memory-plan)<br>[15 · 主流引擎全景](/tutorials/18-ort-ncnn-tensorrt) | Move-Only RAII、自定义 Deleter 托管 C 句柄、无锁取消标志 `std::atomic` 与缓存亲和绑核 |
-| **Step 3 · Thinking 分离、GBNF 与工具调用** | [03 · 面向 AI 推理的现代 C++17](/tutorials/03-modern-cpp-for-ai)<br>[17 · 并发流水线、工业规约与 Profiling](/tutorials/23-pipeline-protocol-profiling) | 有限状态机解析（类比电力规约帧同步防半包/粘包）、强类型参数范围校验与确定性执行 |
-| **Step 4 · CLI、自动化压测与 CMake 交付** | [01 · 开发环境与工具链](/tutorials/01-env-and-toolchain)<br>[14 · CUDA GPU 异构编程入门](/tutorials/17-cuda-fundamentals)<br>[18 · 现代 CMake、交叉编译与 ASan](/tutorials/24-cmake-cross-compile-delivery) | Modern CMake 目标依赖、ARM64 `dotprod/fp16` 编译开关、ASan 内存检漏与 P50/P95 延迟统计 |
+| **Step 1 · 模型量化与内存带宽精算** | [02 · 异构硬件与 Roofline 模型](/tutorials/02-hardware-and-roofline)<br>[07 · Transformer 与端侧大模型算子](/tutorials/07-transformer-and-slm-math)<br>[11 · 量化原理与定点算术](/tutorials/11-quantization-principles)<br>[12 · 量化掉点诊断与混合精度](/tutorials/12-quantization-rescue-and-int4)<br>[13 · GGUF / imatrix / AWQ 与 KV 量化](/tutorials/13-llm-quant-gguf-awq-kvcache) | Memory-Bound Roofline 带宽上限推导、`Q4_K_M` 超块位宽开销、KV Cache 字节公式与 GQA/量化 KV 压缩 |
+| **Step 2 · C++17 `libllama` 引擎与状态缓存** | [03 · 面向 AI 推理的现代 C++17](/tutorials/03-modern-cpp-for-ai)<br>[04 · 张量内存布局](/tutorials/04-tensor-and-memory-layout)<br>[16 · 推理引擎内核与内存规划](/tutorials/16-engine-internals-memory-plan)<br>[18 · 主流视觉引擎全景](/tutorials/18-ort-ncnn-tensorrt)<br>[20 · llama.cpp 原生 C API 与卸载](/tutorials/20-llamacpp-cpp-api-and-offload) | Move-Only RAII、自定义 Deleter 托管 C 句柄、无锁取消标志 `std::atomic` 与缓存亲和绑核 |
+| **Step 3 · Thinking 分离、GBNF 与工具调用** | [03 · 面向 AI 推理的现代 C++17](/tutorials/03-modern-cpp-for-ai)<br>[22 · Prefix Cache / Thinking / GBNF](/tutorials/22-llm-runtime-opt-and-tooling)<br>[23 · 并发流水线、工业规约与 Profiling](/tutorials/23-pipeline-protocol-profiling) | 有限状态机解析（类比电力规约帧同步防半包/粘包）、强类型参数范围校验与确定性执行 |
+| **Step 4 · CLI、自动化压测与 CMake 交付** | [01 · 开发环境与工具链](/tutorials/01-env-and-toolchain)<br>[17 · CUDA GPU 异构编程入门](/tutorials/17-cuda-fundamentals)<br>[24 · 现代 CMake、交叉编译与 ASan](/tutorials/24-cmake-cross-compile-delivery) | Modern CMake 目标依赖、ARM64 `dotprod/fp16` 编译开关、ASan 内存检漏与 P50/P95 延迟统计 |
 
 ---
 
 ## 6. 工作目录初始化与前置检查
 
-在本地（Linux、WSL2 Ubuntu 22.04 或 macOS）执行以下命令创建工程骨架并检查工具链：
+在本地（VMware Ubuntu 22.04、原生 Linux、WSL2 或 macOS）执行以下命令创建工程骨架并检查工具链：
 
 ```bash
 # 1. 创建完整项目目录结构
