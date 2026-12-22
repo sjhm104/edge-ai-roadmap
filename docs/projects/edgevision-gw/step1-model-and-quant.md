@@ -527,7 +527,7 @@ if __name__ == "__main__":
 
 ## 4. 完整源码：`tools/build_rknn.py`（RK3588 NPU 编译脚本）
 
-当你拥有 RK3588 开发板并准备走 `-DUSE_RKNN=ON` 零拷贝上板路线时，只需在装有 `rknn-toolkit2` 的 x86 Linux 主机（或 WSL2）运行该脚本。脚本的核心工程优化在于：
+当你拥有 RK3588 开发板并准备走 `-DUSE_RKNN=ON` 零拷贝上板路线时，只需在装有 `rknn-toolkit2` 的 x86 Linux 主机（**VMware Ubuntu 22.04 非常适合**，快照防炸环境）或 WSL2 运行该脚本。脚本的核心工程优化在于：
 
 - **`mean_values=[[0, 0, 0]]`, `std_values=[[255, 255, 255]]` 硬件折叠**：把 `/ 255.0` 浮点归一化直接编译进 NPU 首层卷积权重里！因此 Step 2/3 板端 C++ 预处理只需传入原始 **UINT8 HWC** 图像，节省 4× 输入带宽与全部 CPU 浮点除法开销。
 - **`quantized_algorithm='kl_divergence'` + `quantized_method='channel'`**：使用 KL 散度校准与逐通道权重量化，显著抑制 SiLU 激活长尾带来的检测头掉点。

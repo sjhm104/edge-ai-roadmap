@@ -122,7 +122,7 @@ class AlarmClient {
 
 ### `src/alarm_client.cpp`
 
-完整兼容 **Linux/WSL2 POSIX Socket** 与 **Windows WinSock2**，内建 `MSG_NOSIGNAL` 防止对端断开触发 `SIGPIPE` 杀进程，非阻塞 `connect` + `poll` 避免主站不可达时卡死退出。
+完整兼容 **Linux（VMware Ubuntu / 原生 / WSL2）POSIX Socket** 与 **Windows WinSock2**，内建 `MSG_NOSIGNAL` 防止对端断开触发 `SIGPIPE` 杀进程，非阻塞 `connect` + `poll` 避免主站不可达时卡死退出。
 
 请创建 `edgevision-gw/src/alarm_client.cpp`：
 
@@ -1011,7 +1011,7 @@ endif()
 
 ### `cmake/toolchain-aarch64.cmake`
 
-用于 x86 Linux / WSL2 一键交叉编译出可直接拷贝到 RK3588 运行的 ARM64 二进制文件。
+用于 x86 Linux（VMware Ubuntu / 原生 / WSL2）一键交叉编译出可直接拷贝到 RK3588 运行的 ARM64 二进制文件。
 
 请创建 `edgevision-gw/cmake/toolchain-aarch64.cmake`：
 
@@ -1035,7 +1035,7 @@ set(CMAKE_CXX_FLAGS_INIT "-march=armv8.2-a+fp16+dotprod -mtune=cortex-a76")
 
 ## 6. 端到端编译、联调与压测验收步骤
 
-### 6.1 PC 端（Linux / WSL2）一键编译与联调
+### 6.1 PC 端（VMware Ubuntu / 原生 Linux / WSL2）一键编译与联调
 
 ```bash
 # 1. Release 模式编译（自动开启 -O3 与 AVX2，并通过 BUILD_RPATH 定位 libonnxruntime.so）
