@@ -113,7 +113,7 @@ description: 基于现代 llama.cpp 原生 C API 的纯 C++17 端侧大模型推
 
 ## 4. 完整工程目录结构
 
-接下来的 4 个 Step 会逐一交付以下 **全部 15 个文件**。所有 `#include`、结构体字段、枚举类型与函数签名在全仓库内 100% 严丝合缝对齐：
+接下来的 4 个 Step 会逐一交付以下**全部 15 个文件**。所有 `#include`、结构体字段、枚举类型与函数签名在全仓库内 100% 严丝合缝对齐：
 
 ```text
 edgellm-runtime/
@@ -154,7 +154,7 @@ edgellm-runtime/
 
 ## 6. 工作目录初始化与前置检查
 
-在本地（VMware Ubuntu 22.04、原生 Linux、WSL2 或 macOS）执行以下命令创建工程骨架并检查工具链：
+在本地（VMware Ubuntu 24.04.5 LTS、原生 Linux、WSL2 或 macOS）执行以下命令创建工程骨架并检查工具链：
 
 ```bash
 # 1. 创建完整项目目录结构
