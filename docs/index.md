@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Edge AI Studio · 端侧 AI 部署全景指南
+title: Edge AI × Embodied Studio · 双方向学习门户
 ---
 
-<AppleHome />
+<PortalHome />
