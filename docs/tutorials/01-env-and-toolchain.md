@@ -5,7 +5,7 @@ description: 从零构建 VMware Ubuntu（兼顾 WSL2 / 原生 Linux）双轨端
 
 # 第 01 章：开发环境搭建与端侧工具链全景
 
-> **本章定位**：工欲善其事，必先利其器。在真正手写 C++ 张量、解析 ONNX 计算图、部署 `Qwen3.5` 端侧大模型和编译 `EdgeVision-GW` / `MiniInfer` / `EdgeLLM-Runtime` 之前，你必须拥有一套**干净、可复现、与工业生产完全一致**的双轨开发环境。
+> **本章定位**：工欲善其事，必先利其器。在真正手写 C++ 张量、解析 ONNX 计算图、部署 `Qwen3.5` 端侧大模型、学习 **ROS 2 Jazzy** 具身控制，以及编译 `EdgeVision-GW` / `MiniInfer` / `EdgeLLM-Runtime` / `EmbodiedCtrl-VLA` 之前，你必须拥有一套**干净、可复现、与工业生产完全一致**的开发环境。
 
 对于有 C/C++ 和嵌入式/工业通信规约背景的工程师来说，端侧 AI 部署的工作流与传统工业网关开发极其相似：
 
@@ -33,13 +33,13 @@ description: 从零构建 VMware Ubuntu（兼顾 WSL2 / 原生 Linux）双轨端
 
 ## 1.1 操作系统基座：VMware Ubuntu（首选推荐）与备选方案
 
-端侧 AI 的工业交付目标绝大多数是 **Linux（x86_64 服务器或 ARM64 嵌入式板卡，如 RK3588 / Jetson Orin / 地平线 RDK）**。在 Windows 主力机上，**VMware Workstation + Ubuntu 22.04 LTS** 是最贴合嵌入式与板卡开发习惯的底座：USB 串口直通、固定网段 SSH 联调开发板、完整 `systemd` 环境、装芯片 SDK（如 `rknn-toolkit2`）前拍**快照（Snapshot）**随时回滚，都非常省心。
+端侧 AI 的工业交付目标绝大多数是 **Linux（x86_64 服务器或 ARM64 嵌入式板卡，如 RK3588 / Jetson Orin / 地平线 RDK）**。在 Windows 主力机上，**VMware Workstation + Ubuntu 24.04.5 LTS (Noble Numbat)** 是兼顾端侧 AI 部署与机器人/具身智能（原生支持 **ROS 2 Jazzy Jalisco**、`SocketCAN vcan0` 与纯 CPU `MuJoCo`）的最佳底座：USB 串口直通、固定网段 SSH 联调开发板、完整 `systemd` 环境、装 SDK 前拍**快照**（Snapshot）随时回滚，都非常省心。
 
-### 1.1.1 VMware Ubuntu 22.04 LTS 推荐配置与避坑
+### 1.1.1 VMware Ubuntu 24.04.5 LTS 推荐配置与避坑
 
 | 配置项 | 推荐值 | 工程原因 |
 | :--- | :--- | :--- |
-| **镜像版本** | **Ubuntu 22.04 LTS (Desktop 或 Server)** | 国产 NPU 工具链（如 `rknn-toolkit2`）、OpenCV 4 与 ONNX Runtime 兼容性最稳 |
+| **镜像版本** | **Ubuntu 24.04.5 LTS (Noble Numbat)** | 原生匹配 **ROS 2 Jazzy Jalisco**，默认 GCC 13.3 / CMake 3.28 / OpenCV 4.6；若遇旧版 `rknn-toolkit2` 缺 24.04 wheel，用 Ubuntu 22.04 Docker 容器隔离即可 |
 | **内存 (RAM)** | **12 GB～16 GB**（最低 8 GB） | 编译 C++ 模板、做量化校准或加载 `Qwen3.5-4B` 时避免 OOM 崩溃 |
 | **处理器** | **4～8 核**（至少留 2 核给 Windows 宿主） | 留足宿主调度余量，跑 `OpenMP` 或多线程 TPS 压测时数据更稳定 |
 | **虚拟磁盘** | **80 GB～100 GB**（精简/动态置备） | PyTorch + OpenCV + `llama.cpp` 编译产物 + GGUF 模型权重轻松占 30～50 GB |
@@ -65,7 +65,7 @@ free -h && df -h ~ && pwd
 :::
 
 ::: info 备选方案：如果你使用的是 WSL2 或原生 Linux
-- **WSL2 (Ubuntu 22.04 LTS)**：PowerShell 执行 `wsl --install -d Ubuntu-22.04` 即可，同样避开 `/mnt/c/...` 跨盘编译，并在 `C:\Users\<你的用户名>\.wslconfig` 配置 `memory=12GB` 与 `processors=8` 后执行 `wsl --shutdown` 生效；WSL2 唯一额外优势是可直接穿透宿主机 NVIDIA 驱动跑 CUDA。
+- **WSL2 (Ubuntu 24.04 LTS)**：PowerShell 执行 `wsl --install -d Ubuntu-24.04` 即可，同样避开 `/mnt/c/...` 跨盘编译，并在 `C:\Users\<你的用户名>\.wslconfig` 配置 `memory=12GB` 与 `processors=8` 后执行 `wsl --shutdown` 生效；WSL2 唯一额外优势是可直接穿透宿主机 NVIDIA 驱动跑 CUDA。
 - **原生双系统 Linux**：跳过虚拟化配置，直接从下方 1.1.2 节开始安装工程包。
 :::
 
@@ -130,12 +130,12 @@ qemu-aarch64-static --version | head -n 1
 **预期输出示例（版本号相近即可）：**
 
 ```text
-g++ (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0
-Ubuntu clang version 14.0.0-1ubuntu1.1
-cmake version 3.22.1
-1.10.1
-aarch64-linux-gnu-g++ (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0
-qemu-aarch64 version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.24)
+g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0
+Ubuntu clang version 18.1.3 (1ubuntu1)
+cmake version 3.28.3
+1.11.1
+aarch64-linux-gnu-g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0
+qemu-aarch64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)
 ```
 
 ---
@@ -146,7 +146,7 @@ qemu-aarch64 version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.24)
 
 ### 1.3.1 安装 OpenCV 4 C++ 开发包
 
-在 Ubuntu 22.04/24.04 上直接通过 `apt` 安装官方预编译包即可（省去 40 分钟源码编译时间）：
+在 Ubuntu 24.04.5 LTS 上直接通过 `apt` 安装官方预编译包即可（省去 40 分钟源码编译时间；22.04 同样适用）：
 
 ```bash
 sudo apt install -y libopencv-dev
@@ -223,7 +223,11 @@ rm /tmp/miniconda.sh
 "$HOME/miniconda3/bin/conda" init bash
 source ~/.bashrc
 
-# 创建 Python 3.10 专用环境
+# 若使用新版 Miniconda (conda 25.5+)，首次创建环境前须先接受官方频道 Terms of Service：
+conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main
+conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
+
+# 创建 Python 3.10 专用环境（避开 Ubuntu 24.04 系统 Python 3.12 的 PEP 668 限制）
 conda create -n edgeai python=3.10 -y
 conda activate edgeai
 ```
@@ -256,6 +260,7 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 pip install \
   onnx==1.16.1 \
   onnxruntime==1.19.2 \
+  onnxscript \
   onnxsim \
   ultralytics \
   numpy opencv-python-headless \
@@ -341,11 +346,11 @@ class TinyNet(nn.Module):
 model = TinyNet().eval()
 dummy = torch.randn(1, 3, 16, 16)
 
-# 1. 导出 ONNX
+# 1. 导出 ONNX（PyTorch 2.6+ 默认走 dynamo 导出器，建议直接用 opset_version=18 或加 dynamo=False）
 torch.onnx.export(
     model, dummy, "tiny.onnx",
     input_names=["input"], output_names=["output"],
-    opset_version=13
+    opset_version=18
 )
 
 # 2. 校验 ONNX 图合法性
@@ -521,6 +526,8 @@ verify_arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), sta
    - 请确认当前激活的确实是 **Python 3.10** 的 `edgeai` 环境（Python 3.12/3.13 有时缺少 `onnxsim` 预编译 wheel），并先升级 `pip install -U pip setuptools wheel`。
 4. **运行 `./verify_cpp` 时报 `error while loading shared libraries: libonnxruntime.so`**
    - 检查编译命令是否漏掉了 `-Wl,-rpath,"${ORT_ROOT}/lib"`，或者用 `ldd ./verify_cpp | grep onnx` 查看动态库解析路径。
+5. **新版 Miniconda 报 `CondaToSNonInteractiveError` 或 PyTorch 2.6+ 导 ONNX 报缺 `onnxscript` / `No Adapter From Version $14 for Relu`**
+   - Miniconda 25.5+ 按 1.4.1 节先执行两条 `conda tos accept` 即可；PyTorch 2.6+ 默认启用 dynamo 导出器（只支持 opset `>= 18` 且依赖 `onnxscript`），执行 `pip install onnxscript` 并把 `opset_version` 设为 `18`（或显式传入 `dynamo=False`）即可消除警告。
 
 ---
 
