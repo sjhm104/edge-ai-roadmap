@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Edge AI Studio',
-  description: '双主线端侧 AI 部署全景体系：传统视觉/NPU + 2026 端侧大模型/混合架构/MoE（24 章教程 + 3 大全源码旗舰项目）',
+  description: '端侧 AI 部署（CV/NPU + 2026 LLM/MoE）× 机器人与具身智能全景体系（30 章教程 + 4 大全源码旗舰项目）',
   base: '/edge-ai-roadmap/',
   cleanUrls: false,
   lastUpdated: true,
@@ -27,12 +27,12 @@ export default defineConfig({
       {
         text: '学习路径',
         items: [
-          { text: '24 周双主线路线与课程依赖表', link: '/roadmap/' },
+          { text: '30 周双方向路线与课程依赖表', link: '/roadmap/' },
           { text: '本科突围与高频面试真题', link: '/roadmap/interview-guide' }
         ]
       },
       {
-        text: '24 章核心教程',
+        text: '30 章核心教程',
         items: [
           {
             text: '模块一 · 工程底座与硬件体系',
@@ -87,16 +87,28 @@ export default defineConfig({
               { text: '23 · 高吞吐并发流水线、工业规约与 Profiling', link: '/tutorials/23-pipeline-protocol-profiling' },
               { text: '24 · 现代 CMake、交叉编译、ASan 与工业交付', link: '/tutorials/24-cmake-cross-compile-delivery' }
             ]
+          },
+          {
+            text: '模块七 · 机器人与具身智能工程',
+            items: [
+              { text: '25 · ROS 2 Jazzy 与 DDS 实时通信内核', link: '/tutorials/25-ros2-dds-realtime-comms' },
+              { text: '26 · SocketCAN、EtherCAT 与 500 Hz 实时控制环', link: '/tutorials/26-socketcan-ethercat-realtime-loop' },
+              { text: '27 · 机器人运动学、TF2 与多传感器时间同步', link: '/tutorials/27-kinematics-tf-sensor-sync' },
+              { text: '28 · SLAM/Nav2 工程地图与 MuJoCo 纯 CPU 仿真', link: '/tutorials/28-slam-nav2-and-mujoco-sim' },
+              { text: '29 · 具身 VLA 双系统解耦与 Action Chunking', link: '/tutorials/29-embodied-vla-dual-system' },
+              { text: '30 · 机器人安全状态机、故障注入与实机交付', link: '/tutorials/30-robot-safety-fsm-and-delivery' }
+            ]
           }
         ]
       },
       {
-        text: '三大旗舰项目',
+        text: '四大旗舰项目',
         items: [
           { text: '项目总览与百元硬件实验室', link: '/projects/' },
           { text: '项目一 · EdgeVision-GW（视觉/NPU 工业网关）', link: '/projects/edgevision-gw/' },
           { text: '项目二 · MiniInfer（从零手写 C++17 推理内核）', link: '/projects/mini-infer/' },
-          { text: '项目三 · EdgeLLM-Runtime（层级 B 端侧大模型引擎）', link: '/projects/edgellm-runtime/' }
+          { text: '项目三 · EdgeLLM-Runtime（层级 B 端侧大模型引擎）', link: '/projects/edgellm-runtime/' },
+          { text: '项目四 · EmbodiedCtrl-VLA（具身实时控制与 VLA）', link: '/projects/embodied-vla/' }
         ]
       },
       { text: '资源全景', link: '/resources/' }
@@ -108,18 +120,19 @@ export default defineConfig({
           text: '转型战略与路线规划',
           collapsed: false,
           items: [
-            { text: '24 周双主线路线与课程依赖表', link: '/roadmap/' },
+            { text: '30 周双方向路线与课程依赖表', link: '/roadmap/' },
             { text: '本科突围与高频面试真题', link: '/roadmap/interview-guide' }
           ]
         },
         {
-          text: '直达课程与三大项目',
+          text: '直达课程与四大项目',
           collapsed: false,
           items: [
             { text: '从第 01 章开始系统学习 →', link: '/tutorials/01-env-and-toolchain' },
             { text: '项目一 · EdgeVision-GW（视觉）→', link: '/projects/edgevision-gw/' },
             { text: '项目二 · MiniInfer（手写内核）→', link: '/projects/mini-infer/' },
-            { text: '项目三 · EdgeLLM-Runtime（LLM）→', link: '/projects/edgellm-runtime/' }
+            { text: '项目三 · EdgeLLM-Runtime（LLM）→', link: '/projects/edgellm-runtime/' },
+            { text: '项目四 · EmbodiedCtrl-VLA（具身）→', link: '/projects/embodied-vla/' }
           ]
         }
       ],
@@ -184,6 +197,18 @@ export default defineConfig({
             { text: '23 · 高吞吐并发流水线、工业规约与 Profiling', link: '/tutorials/23-pipeline-protocol-profiling' },
             { text: '24 · 现代 CMake、交叉编译、ASan 与工业交付', link: '/tutorials/24-cmake-cross-compile-delivery' }
           ]
+        },
+        {
+          text: '模块七 · 机器人与具身智能工程',
+          collapsed: false,
+          items: [
+            { text: '25 · ROS 2 Jazzy 与 DDS 实时通信内核', link: '/tutorials/25-ros2-dds-realtime-comms' },
+            { text: '26 · SocketCAN、EtherCAT 与 500 Hz 实时控制环', link: '/tutorials/26-socketcan-ethercat-realtime-loop' },
+            { text: '27 · 机器人运动学、TF2 与多传感器时间同步', link: '/tutorials/27-kinematics-tf-sensor-sync' },
+            { text: '28 · SLAM/Nav2 工程地图与 MuJoCo 纯 CPU 仿真', link: '/tutorials/28-slam-nav2-and-mujoco-sim' },
+            { text: '29 · 具身 VLA 双系统解耦与 Action Chunking', link: '/tutorials/29-embodied-vla-dual-system' },
+            { text: '30 · 机器人安全状态机、故障注入与实机交付', link: '/tutorials/30-robot-safety-fsm-and-delivery' }
+          ]
         }
       ],
 
@@ -192,7 +217,7 @@ export default defineConfig({
           text: '实战总览',
           collapsed: false,
           items: [
-            { text: '三大项目总览与百元硬件实验室', link: '/projects/' }
+            { text: '四大项目总览与百元硬件实验室', link: '/projects/' }
           ]
         },
         {
@@ -227,6 +252,17 @@ export default defineConfig({
             { text: 'Step 3 · Thinking 流式分离、GBNF 与 Tool Calling', link: '/projects/edgellm-runtime/step3-thinking-grammar-and-tools' },
             { text: 'Step 4 · CLI 终端、TTFT/TPS 压测与 CMake 构建', link: '/projects/edgellm-runtime/step4-bench-server-and-build' }
           ]
+        },
+        {
+          text: '项目四 · EmbodiedCtrl-VLA（具身智能）',
+          collapsed: false,
+          items: [
+            { text: '总览 · 双系统实时控制与 VLA 部署蓝图', link: '/projects/embodied-vla/' },
+            { text: 'Step 1 · 轻量 VLA 策略导出与量化校验', link: '/projects/embodied-vla/step1-vla-policy-and-quant' },
+            { text: 'Step 2 · MIT 8B SocketCAN 协议与 MuJoCo 被控体', link: '/projects/embodied-vla/step2-mit-socketcan-and-plant' },
+            { text: 'Step 3 · 双缓冲 Action Chunk、主动阻尼安全 FSM 与推理', link: '/projects/embodied-vla/step3-chunk-buffer-safety-and-vla' },
+            { text: 'Step 4 · 500 Hz 闭环主程、ROS 2 Jazzy 桥接与构建', link: '/projects/embodied-vla/step4-rt-loop-ros2-and-build' }
+          ]
         }
       ],
 
@@ -251,7 +287,7 @@ export default defineConfig({
       options: {
         translations: {
           button: {
-            buttonText: '搜索教程、Qwen/MoE、项目源码',
+            buttonText: '搜索教程、Qwen/MoE、ROS2/VLA、项目源码',
             buttonAriaLabel: '搜索文档'
           },
           modal: {
@@ -285,7 +321,7 @@ export default defineConfig({
     ],
 
     footer: {
-      message: 'Designed with Apple Minimalist Aesthetics · Dual-Track Edge AI (CV + LLM/MoE)',
+      message: 'Designed with Apple Minimalist Aesthetics · Edge AI (CV + LLM/MoE) × Robotics & Embodied AI',
       copyright: 'Copyright © 2026 sjhm104 · Edge AI Studio'
     }
   }
