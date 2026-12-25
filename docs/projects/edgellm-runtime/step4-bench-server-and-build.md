@@ -876,7 +876,7 @@ cmake --build build-metal --target edgellm_cli -j
 ### ⑤ ARM64 RK3588 开发板（原生编译或交叉编译）
 
 ```bash
-# 板端 Ubuntu 22.04 直接编译（RK3588 支持 ARMv8.2-A DotProd + FP16）
+# 板端 Ubuntu 22.04/24.04 直接编译（RK3588 支持 ARMv8.2-A DotProd + FP16）
 cmake -S . -B build-arm64 \
   -DCMAKE_BUILD_TYPE=Release \
   -DLLAMA_CPP_DIR=third_party/llama.cpp \
@@ -888,7 +888,7 @@ cmake --build build-arm64 --target edgellm_cli -j
   --mode bench --threads 4 --pin-big-cores --pin-count 4 --runs 5
 ```
 
-若采用 PC 交叉编译，直接附加 `-DCMAKE_TOOLCHAIN_FILE=...`，详见教程 **[第 18 章：现代 CMake、交叉编译与 ASan](/tutorials/24-cmake-cross-compile-delivery)**。
+若采用 PC 交叉编译，直接附加 `-DCMAKE_TOOLCHAIN_FILE=...`，详见教程 **[第 24 章：现代 CMake、交叉编译与 ASan](/tutorials/24-cmake-cross-compile-delivery)**。
 
 ### ⑥ AddressSanitizer 内存泄漏与越界体检
 
