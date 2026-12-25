@@ -11,10 +11,10 @@ interface MilestoneItem {
   link?: string
 }
 
-const STORAGE_KEY = 'edge_ai_studio_progress_v3'
+const STORAGE_KEY = 'edge_ai_studio_progress_v4'
 
 const milestones: MilestoneItem[] = [
-  { id: 'w01', week: 'Week 01', phase: '模块一 · 共同底座', title: 'CH01-02：VMware Ubuntu/WSL2/CMake 环境与 Roofline 带宽账本', deliverable: '跑通算术强度计算器，算清 Dense 与 MoE 带宽拐点', link: '/tutorials/01-env-and-toolchain.html' },
+  { id: 'w01', week: 'Week 01', phase: '模块一 · 共同底座', title: 'CH01-02：VMware Ubuntu 24.04.5 LTS / CMake 环境与 Roofline 带宽账本', deliverable: '跑通算术强度计算器，算清 Dense 与 MoE 带宽拐点', link: '/tutorials/01-env-and-toolchain.html' },
   { id: 'w02', week: 'Week 02', phase: '模块一 · 共同底座', title: 'CH03：面向 AI 推理的现代 C++17 核心内功', deliverable: '掌握 RAII 句柄封装、64B 对齐防伪共享与大核绑核', link: '/tutorials/03-modern-cpp-for-ai.html' },
   { id: 'w03', week: 'Week 03', phase: '模块二 · 视觉链路', title: 'CH04-05：张量内存布局与 CNN 经典算子逐层拆解', deliverable: '手写对齐 Tensor 与 NCHW/NHWC/NC4HW4 互转基准', link: '/tutorials/04-tensor-and-memory-layout.html' },
   { id: 'w04', week: 'Week 04', phase: '模块二 · 视觉链路', title: 'CH06：目标检测全链路（YOLOv8 / Letterbox / DFL / NMS）', deliverable: '独立用 C++ 写出保比例逆映射与 Class-Aware NMS', link: '/tutorials/06-vision-yolo-pipeline.html' },
@@ -37,7 +37,13 @@ const milestones: MilestoneItem[] = [
   { id: 'w21', week: 'Week 21', phase: '模块六 · 流水线与交付', title: 'CH23-24：三级保序流水线、工业规约、现代 CMake 与 ASan', deliverable: '打通 perf 火焰图、交叉编译与内存越界清零流程', link: '/tutorials/23-pipeline-protocol-profiling.html' },
   { id: 'w22', week: 'Week 22', phase: '项目一 · EdgeVision-GW', title: 'EdgeVision Step 2-3：SIMD 预处理、多后端与三级保序流水线', deliverable: '跑通 PC ORT 异步多 Worker（可选上 RK3588 三核 NPU）', link: '/projects/edgevision-gw/step2-preprocess-and-postprocess.html' },
   { id: 'w23', week: 'Week 23', phase: '项目一 · EdgeVision-GW', title: 'EdgeVision Step 4：0x68/CRC16 告警规约联调与全链路压测', deliverable: '联调 Python 模拟主站并输出四轮优化延迟成绩单', link: '/projects/edgevision-gw/step4-protocol-and-build.html' },
-  { id: 'w24', week: 'Week 24', phase: '求职冲刺收官', title: '打磨三大 GitHub 仓库、重构简历与双轨面试真题演练', deliverable: '主投 CV/机器人/智驾稳健池 + 加投 AI 硬件/座舱 LLM 岗', link: '/roadmap/interview-guide.html' }
+  { id: 'w24', week: 'Week 24', phase: '模块七 · 机器人中间件与总线', title: 'CH25-26：ROS 2 Jazzy DDS 零拷贝与 SocketCAN (vcan0) 实时循环', deliverable: '跑通 rclcpp 零拷贝发布订阅、vcan0 MIT 8B 帧与 500 Hz 抖动测量', link: '/tutorials/25-ros2-dds-realtime-comms.html' },
+  { id: 'w25', week: 'Week 25', phase: '模块七 · 运动学与传感同步', title: 'CH27：SO(3)/SE(3) 四元数、DLS 逆运动学、TF2 与多传感器同步', deliverable: '实现无奇异 6-DoF IK 求解器与 IMU/相机时间戳对齐缓存', link: '/tutorials/27-kinematics-tf-sensor-sync.html' },
+  { id: 'w26', week: 'Week 26', phase: '模块七 · 导航与物理仿真', title: 'CH28：SLAM/Nav2 工程地图与 MuJoCo 纯 CPU 500 Hz 物理闭环', deliverable: '在 VMware 纯 CPU 下跑通双关节臂 MuJoCo PD + 重力补偿仿真', link: '/tutorials/28-slam-nav2-and-mujoco-sim.html' },
+  { id: 'w27', week: 'Week 27', phase: '模块七 · 具身 VLA 与安全', title: 'CH29-30：双系统 VLA Action Chunking、主动阻尼 FSM 与交付清单', deliverable: '掌握 Temporal Ensembling 与 Watchdog 超时故障注入验收', link: '/tutorials/29-embodied-vla-dual-system.html' },
+  { id: 'w28', week: 'Week 28', phase: '项目四 · EmbodiedCtrl-VLA', title: 'EmbodiedCtrl Step 1-2：轻量 VLA 导出量化 + MIT 8B/MuJoCo 被控体', deliverable: '完成 ONNX INT8 策略误差校验与 vcan0 虚拟电机仿真节点', link: '/projects/embodied-vla/step1-vla-policy-and-quant.html' },
+  { id: 'w29', week: 'Week 29', phase: '项目四 · EmbodiedCtrl-VLA', title: 'EmbodiedCtrl Step 3-4：双缓冲平滑、安全 FSM 与 ROS 2 Jazzy 闭环', deliverable: '跑通 500 Hz 闭环控制 + 断链主动阻尼恢复与周期抖动报告', link: '/projects/embodied-vla/step4-rt-loop-ros2-and-build.html' },
+  { id: 'w30', week: 'Week 30', phase: '求职冲刺收官', title: '打磨四大 GitHub 仓库、重构简历与 Q1–Q25 双方向真题演练', deliverable: '主投 CV/机器人/智驾池 + 加投座舱 LLM / 具身 VLA 部署岗', link: '/roadmap/interview-guide.html' }
 ]
 
 const completed = ref<string[]>([])
@@ -81,7 +87,7 @@ const percent = computed(() =>
     <div class="checklist-header">
       <div>
         <span class="checklist-badge">INTERACTIVE TRACKER · 本地自动保存</span>
-        <h4>24 周双主线端侧 AI 通关打卡清单</h4>
+        <h4>30 周端侧 AI × 机器人/具身通关打卡清单</h4>
       </div>
       <div class="checklist-stats">
         <strong>{{ completed.length }} / {{ milestones.length }} ({{ percent }}%)</strong>

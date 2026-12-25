@@ -2,8 +2,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { withBase } from 'vitepress'
 
-const STORAGE_KEY = 'edge_ai_studio_progress_v3'
-const totalMilestones = 24
+const STORAGE_KEY = 'edge_ai_studio_progress_v4'
+const totalMilestones = 30
 const completedIds = ref<string[]>([])
 
 onMounted(() => {
@@ -51,6 +51,12 @@ const stackStages = [
     title: '层级 B 引擎与交付',
     tech: 'llama.cpp · RKNN · 流水线',
     link: '/tutorials/20-llamacpp-cpp-api-and-offload.html'
+  },
+  {
+    step: 'MODULE 07',
+    title: '机器人与具身智能',
+    tech: 'ROS2 · CAN · MuJoCo · VLA',
+    link: '/tutorials/25-ros2-dds-realtime-comms.html'
   }
 ]
 
@@ -114,6 +120,18 @@ const modules = [
       { num: '23', title: '高吞吐并发流水线、工业规约与 Profiling', desc: '预分配对象池、三级保序流水线、0x68/CRC16 TCP 规约栈、perf 与 Perfetto。', link: '/tutorials/23-pipeline-protocol-profiling.html' },
       { num: '24', title: '现代 CMake、交叉编译、ASan 与工业交付', desc: '多后端 Target 级 CMake、aarch64 工具链、RPATH 自包含、ASan 与热稳态守护。', link: '/tutorials/24-cmake-cross-compile-delivery.html' }
     ]
+  },
+  {
+    name: '模块七 · 机器人与具身智能工程（VMware Ubuntu 24.04.5 + ROS 2 Jazzy）',
+    subtitle: '零 GPU 依赖跑通 DDS 零拷贝、SocketCAN 实时闭环、运动学同步、MuJoCo 物理仿真与双系统 VLA 部署',
+    items: [
+      { num: '25', title: 'ROS 2 Jazzy 与 DDS 实时通信内核', desc: 'DDS QoS 组合、EventsExecutor、进程内零拷贝、iceoryx 与通信规约对照映射。', link: '/tutorials/25-ros2-dds-realtime-comms.html' },
+      { num: '26', title: 'SocketCAN、EtherCAT 与 500 Hz 实时控制环', desc: 'Linux vcan0 虚拟总线、MIT 8B 力控位域帧、PREEMPT_RT、mlockall 与绝对定时抖动分析。', link: '/tutorials/26-socketcan-ethercat-realtime-loop.html' },
+      { num: '27', title: '机器人运动学、TF2 与多传感器时间同步', desc: 'SO(3)/SE(3) 四元数、正逆运动学 DLS 抗奇异求解、TF2 广播与 IMU/相机硬件同步。', link: '/tutorials/27-kinematics-tf-sensor-sync.html' },
+      { num: '28', title: 'SLAM/Nav2 工程地图与 MuJoCo 纯 CPU 仿真', desc: '移动机器人 SLAM/Nav2 全链路地图 + MuJoCo C/C++ 无头 500 Hz 刚体动力学仿真闭环。', link: '/tutorials/28-slam-nav2-and-mujoco-sim.html' },
+      { num: '29', title: '具身 VLA 双系统解耦与 Action Chunking', desc: 'OpenVLA / π0 / ACT 异步双系统、Action Chunking、Temporal Ensembling 与无锁双缓冲。', link: '/tutorials/29-embodied-vla-dual-system.html' },
+      { num: '30', title: '机器人安全状态机、故障注入与实机交付', desc: 'Watchdog 超时主动阻尼 FSM、软硬限位钳位、断链故障注入、Bag 回放与 Sim-to-Real 清单。', link: '/tutorials/30-robot-safety-fsm-and-delivery.html' }
+    ]
   }
 ]
 
@@ -141,6 +159,14 @@ const flagshipProjects = [
     metrics: ['Hybrid/MoE 内存精算器', '混合状态 Prefix Cache 快照', 'Thinking 分离 + GBNF 工具调用'],
     desc: '零 Python 套壳！亲手封装 C++17 端侧大模型运行时：含 Gated DeltaNet + MoE + PLE 内存/TPS 精算脚本、状态快照缓存、流式思考链分离、强类型设备控制 Tool Calling 与 TTFT/TPS 自动化压测。',
     link: '/projects/edgellm-runtime/'
+  },
+  {
+    badge: 'PROJECT 04 · 高壁垒延伸（机器人 / 具身 VLA）',
+    title: 'EmbodiedCtrl-VLA：双系统具身控制与 VLA 部署',
+    subtitle: 'ROS 2 Jazzy · SocketCAN vcan0 · 纯 CPU MuJoCo 500 Hz 物理闭环',
+    metrics: ['轻量 VLA ONNX/INT8 导出', 'MIT 8B CAN 力控协议', '双缓冲平滑 + 主动阻尼 FSM'],
+    desc: '完美对接电力通信与 C++ 底座的具身智能压轴项目：从轻量 VLA 动作块策略量化、MIT 8B 位域编解码、MuJoCo 刚体仿真被控体，到 Temporal Ensembling 与超时主动阻尼安全状态机闭环。',
+    link: '/projects/embodied-vla/'
   }
 ]
 </script>
@@ -151,24 +177,24 @@ const flagshipProjects = [
     <section class="hero-section">
       <div class="hero-eyebrow">
         <span class="pulse-dot"></span>
-        <span>Dual-Track Edge AI · 24 章严密体系 × 3 大全源码旗舰项目</span>
+        <span>Edge AI × Robotics & Embodied AI · 30 章体系 × 4 大全源码项目</span>
       </div>
 
       <h1 class="hero-title">
-        打通端侧视觉与大模型，<br />
-        <span class="gradient-headline">用 C++ 掌控每一字节算力。</span>
+        打通端侧 AI 与具身控制，<br />
+        <span class="gradient-headline">用 C++ 掌控每一毫秒算力与力矩。</span>
       </h1>
 
       <p class="hero-subtitle">
-        双主线并行，兼顾<strong>“稳妥跳出传统制造业”</strong>与<strong>“卡位 2026 前沿端侧大模型”</strong>。从 YOLOv8/NPU 工业网关、从零手写推理内核，到 Qwen3.5 / Qwen4-35B-A3B / Mistral-5-Nano 层级 B C++ 工程化部署——每一章教程都严丝合缝支撑完整可运行项目源码。
+        基于 <strong>VMware Ubuntu 24.04.5 LTS + ROS 2 Jazzy</strong> 零 GPU 跑通全部主线。从 YOLOv8/NPU 工业网关、从零手写推理内核、2026 LLM/MoE 层级 B 引擎，一路打通到 SocketCAN 实时环、MuJoCo 物理仿真与双系统 VLA 具身控制部署。
       </p>
 
       <div class="hero-actions">
         <a :href="withBase('/roadmap/')" class="btn-apple-primary">
-          查看 24 周双主线路线
+          查看 30 周双方向路线
         </a>
-        <a :href="withBase('/projects/edgellm-runtime/')" class="btn-apple-secondary">
-          直达 EdgeLLM-Runtime →
+        <a :href="withBase('/projects/embodied-vla/')" class="btn-apple-secondary">
+          直达 EmbodiedCtrl-VLA →
         </a>
       </div>
 
@@ -189,17 +215,17 @@ const flagshipProjects = [
     <!-- Bento Grid Section -->
     <section class="bento-section">
       <div class="section-header">
-        <span class="section-eyebrow">Strategic Dual-Track</span>
-        <h2>左手端侧视觉稳健上岸，右手层级 B 大模型卡位未来。</h2>
+        <span class="section-eyebrow">Strategic Edge AI × Robotics</span>
+        <h2>端侧部署稳健上岸，大模型与具身智能双线卡位未来。</h2>
       </div>
 
       <div class="bento-grid">
         <div class="bento-card">
           <div class="bento-top">
-            <span class="bento-tag">24-WEEK ROADMAP · 本地进度同步</span>
-            <h3>24 周双主线通关追踪</h3>
+            <span class="bento-tag">30-WEEK ROADMAP · 本地进度同步</span>
+            <h3>30 周双方向通关追踪</h3>
             <p>
-              按周拆解 24 个验收里程碑，涵盖 CV/NPU、手写引擎内核与 2026 混合架构/MoE 大模型 C++ 工程化。勾选记录自动保存在浏览器本地。
+              按周拆解 30 个验收里程碑，覆盖 CV/NPU、手写引擎内核、2026 混合架构/MoE 大模型与机器人/具身 VLA 实时控制。勾选记录自动保存在浏览器本地。
             </p>
           </div>
           <div class="progress-widget">
@@ -211,15 +237,15 @@ const flagshipProjects = [
               <div class="progress-fill" :style="{ width: progressPercent + '%' }"></div>
             </div>
             <div class="bento-links">
-              <a :href="withBase('/roadmap/')">打开 24 周打卡清单 →</a>
-              <a :href="withBase('/roadmap/interview-guide.html')">本科突围与面试真题 →</a>
+              <a :href="withBase('/roadmap/')">打开 30 周打卡清单 →</a>
+              <a :href="withBase('/roadmap/interview-guide.html')">本科突围与 Q1–Q25 面试真题 →</a>
             </div>
           </div>
         </div>
 
         <div class="bento-card bento-titanium">
-          <span class="bento-tag">2026 ARCHITECTURE SHIFT</span>
-          <h3>为什么新小模型改变了学习重点？</h3>
+          <span class="bento-tag">2026 ARCHITECTURE & EMBODIED SHIFT</span>
+          <h3>为什么新架构与具身控制需要重新构建知识栈？</h3>
           <ul class="migration-list">
             <li>
               <span>Qwen3.5 / Qwen4 3:1 Gated DeltaNet</span>
@@ -234,23 +260,23 @@ const flagshipProjects = [
               <strong>→ Host RAM mmap 卸载，极低算力开销</strong>
             </li>
             <li>
-              <span>Thinking / MTP / 原生多模态 VLM</span>
-              <strong>→ 动态思考开关、投机解码与 GBNF 工具调用</strong>
+              <span>OpenVLA / π0 / ACT 具身双系统部署</span>
+              <strong>→ 20–50 Hz VLA 推理 × 500 Hz CAN/安全 FSM 闭环</strong>
             </li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- 3 Flagship Projects -->
+    <!-- 4 Flagship Projects -->
     <section class="projects-section">
       <div class="section-header">
-        <span class="section-eyebrow">3 Flagship Portfolio Projects · Zero TODO</span>
-        <h2>三大旗舰级全源码实战项目</h2>
+        <span class="section-eyebrow">4 Flagship Portfolio Projects · Zero TODO</span>
+        <h2>四大旗舰级全源码实战项目</h2>
         <p>每个项目均由 5 篇完整分步工程手册组成，头文件、源码、Python 辅助工具、CMake 构建脚本与压测命令零省略。</p>
       </div>
 
-      <div class="flagship-grid-3">
+      <div class="flagship-grid-4">
         <a
           v-for="proj in flagshipProjects"
           :key="proj.title"
@@ -269,12 +295,12 @@ const flagshipProjects = [
       </div>
     </section>
 
-    <!-- 24 Tutorials Organized by 6 Modules -->
+    <!-- 30 Tutorials Organized by 7 Modules -->
     <section class="curriculum-section">
       <div class="section-header">
-        <span class="section-eyebrow">24-Chapter Systematic Curriculum</span>
-        <h2>六大模块 · 24 章完整支撑教程体系</h2>
-        <p>零跳跃、零过时——同时涵盖经典视觉量化部署与 2026 年最新混合线性注意力、稀疏 MoE 与层级 B C++ 运行时。</p>
+        <span class="section-eyebrow">30-Chapter Systematic Curriculum</span>
+        <h2>七大模块 · 30 章完整支撑教程体系</h2>
+        <p>零跳跃、零过时——打通经典视觉量化部署、2026 混合线性注意力/稀疏 MoE 大模型与机器人/具身 VLA 实时控制。</p>
       </div>
 
       <div v-for="mod in modules" :key="mod.name" class="module-block">
@@ -302,8 +328,8 @@ const flagshipProjects = [
       <div class="resource-banner-inner">
         <div>
           <span class="bento-tag">OFFICIAL ECOSYSTEM DIRECTORY</span>
-          <h3>端侧 AI 权威开源仓库、芯片原厂 SDK 与公开神课导航</h3>
-          <p>一站式检索 llama.cpp / ExecuTorch / MNN-LLM / LiteRT-LM / RKLLM / TensorRT / MIT 6.5940 与 Godbolt 等权威资源。</p>
+          <h3>端侧 AI 与机器人/具身权威开源仓库、原厂 SDK 与公开神课导航</h3>
+          <p>一站式检索 llama.cpp / ExecuTorch / RKLLM / ROS 2 Jazzy / ros2_control / MuJoCo / LeRobot / openpi 与 Godbolt 等 78 项权威资源。</p>
         </div>
         <a :href="withBase('/resources/')" class="btn-apple-primary">打开资源全景 →</a>
       </div>
@@ -428,8 +454,8 @@ const flagshipProjects = [
 
 .pipeline-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
   text-align: left;
 }
 
@@ -640,14 +666,14 @@ const flagshipProjects = [
   font-weight: 600;
 }
 
-/* 3 Flagship Projects */
+/* 4 Flagship Projects */
 .projects-section {
   padding: 20px 0 54px;
 }
 
-.flagship-grid-3 {
+.flagship-grid-4 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 18px;
 }
 
@@ -830,11 +856,11 @@ const flagshipProjects = [
 }
 
 @media (max-width: 1020px) {
-  .flagship-grid-3 {
+  .flagship-grid-4 {
     grid-template-columns: 1fr;
   }
   .pipeline-strip {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 

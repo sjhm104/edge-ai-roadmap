@@ -3,14 +3,14 @@ import { ref, computed } from 'vue'
 
 interface ResourceItem {
   title: string
-  category: '推理引擎' | '芯片 NPU SDK' | '手写轮子与算子' | '公开神课与手册' | '剖析工具与模型站'
+  category: '推理引擎' | '芯片 NPU SDK' | '手写轮子与算子' | '机器人与具身智能' | '公开神课与手册' | '剖析工具与模型站'
   tag: string
   desc: string
   url: string
   mustRead?: boolean
 }
 
-const categories = ['全部', '推理引擎', '芯片 NPU SDK', '手写轮子与算子', '公开神课与手册', '剖析工具与模型站'] as const
+const categories = ['全部', '推理引擎', '芯片 NPU SDK', '手写轮子与算子', '机器人与具身智能', '公开神课与手册', '剖析工具与模型站'] as const
 const activeCategory = ref<string>('全部')
 const searchQuery = ref<string>('')
 
@@ -333,7 +333,105 @@ const resources: ResourceItem[] = [
     url: 'https://github.com/shouxieai/infer'
   },
 
-  // 4. 公开神课与权威技术手册 (11)
+  // 4. 机器人与具身智能 (13)
+  {
+    title: 'ROS 2 Jazzy Jalisco Official Docs',
+    category: '机器人与具身智能',
+    tag: 'Ubuntu 24.04 官方 LTS 主线',
+    desc: 'ROS 2 Jazzy Jalisco 官方权威手册，覆盖 EventsExecutor、进程内零拷贝、rmw_zenoh、TF2、Nav2 与 rclcpp 实时编程最佳实践。',
+    url: 'https://docs.ros.org/en/jazzy/',
+    mustRead: true
+  },
+  {
+    title: 'ros-controls / ros2_control',
+    category: '机器人与具身智能',
+    tag: '工业机器人标准硬件抽象框架',
+    desc: '连接上层规划与底层执行器驱动的 C++ 实时控制框架（HardwareInterface + ControllerManager），机器人岗位面试高频必看源码。',
+    url: 'https://github.com/ros-controls/ros2_control',
+    mustRead: true
+  },
+  {
+    title: 'google-deepmind / mujoco',
+    category: '机器人与具身智能',
+    tag: '纯 CPU 500 Hz 物理仿真器',
+    desc: 'DeepMind 开源高速刚体动力学引擎（含完整 C API 与预编译 SDK），无 GPU 直通的 VMware 虚拟机也能流畅跑千赫兹力控闭环！',
+    url: 'https://github.com/google-deepmind/mujoco',
+    mustRead: true
+  },
+  {
+    title: 'ros-controls / mujoco_ros2_control',
+    category: '机器人与具身智能',
+    tag: 'MuJoCo ↔ ros2_control 桥接插件',
+    desc: '将 MuJoCo 物理仿真直接挂载为 ros2_control 硬件接口，方便在同一套上层控制器代码下实现 Sim-to-Real 无缝切换。',
+    url: 'https://github.com/ros-controls/mujoco_ros2_control'
+  },
+  {
+    title: 'huggingface / lerobot',
+    category: '机器人与具身智能',
+    tag: 'ACT / Diffusion / SmolVLA 生态',
+    desc: '当前最活跃的开源具身智能工具库，涵盖真实机械臂数据集格式、ACT（Action Chunking）、Diffusion Policy 与轻量 VLA 训练导出流水线。',
+    url: 'https://github.com/huggingface/lerobot',
+    mustRead: true
+  },
+  {
+    title: 'Physical-Intelligence / openpi',
+    category: '机器人与具身智能',
+    tag: 'π0 / π0-FAST / π0.5 官方仓库',
+    desc: 'Physical Intelligence 开源 VLA 旗舰模型栈，理解 Flow Matching 动作块预测、视觉-语言主干与高频动作专家双系统解耦的标杆代码。',
+    url: 'https://github.com/Physical-Intelligence/openpi',
+    mustRead: true
+  },
+  {
+    title: 'openvla / openvla',
+    category: '机器人与具身智能',
+    tag: '经典开源 7B VLA 基座',
+    desc: '基于 Llama/SigLIP 的离散 Action Token 视觉-语言-动作开源模型，适合对照理解自回归 VLA 与连续 Flow Matching VLA 的工程延迟差异。',
+    url: 'https://github.com/openvla/openvla'
+  },
+  {
+    title: 'stack-of-tasks / pinocchio',
+    category: '机器人与具身智能',
+    tag: 'C++ 极速刚体动力学库',
+    desc: '机器人运动学与动力学工业事实标准 C++ 库（支持 URDF 解析、正逆运动学、雅可比、RNEA 逆动力学与重心计算），毫秒级以下微秒耗时。',
+    url: 'https://github.com/stack-of-tasks/pinocchio'
+  },
+  {
+    title: 'Eigen (C++ 线性代数与旋转数学底座)',
+    category: '机器人与具身智能',
+    tag: '纯头文件 · SO(3)/SE(3) 四元数',
+    desc: '机器人运动学、EKF 状态估计与 Pinocchio 的共同数学基石，提供零运行时依赖的高性能矩阵求逆、SVD 与 Quaternion 运算。',
+    url: 'https://eigen.tuxfamily.org/'
+  },
+  {
+    title: 'eclipse-cyclonedds / cyclonedds',
+    category: '机器人与具身智能',
+    tag: 'ROS 2 轻量高性能 DDS 实现',
+    desc: '广泛用于无人机、机械臂与四足机器人的 C 语言开源 DDS 中间件，配置简洁、内存占用低，与 iceoryx 原生协同零拷贝。',
+    url: 'https://github.com/eclipse-cyclonedds/cyclonedds'
+  },
+  {
+    title: 'eclipse-iceoryx / iceoryx',
+    category: '机器人与具身智能',
+    tag: '跨进程共享内存零拷贝 IPC',
+    desc: '专为自动驾驶与机器人打造的真正零拷贝共享内存通信引擎（Loaned Messages），消除高帧率图像/点云跨进程序列化开销。',
+    url: 'https://github.com/eclipse-iceoryx/iceoryx'
+  },
+  {
+    title: 'linux-can / can-utils',
+    category: '机器人与具身智能',
+    tag: 'SocketCAN 抓包与压测必备',
+    desc: '包含 candump、cansend、cangen、canplayer 等命令行神器，在 Linux 虚拟总线 vcan0 上调试 MIT 8B 电机帧的“Wireshark”。',
+    url: 'https://github.com/linux-can/can-utils'
+  },
+  {
+    title: 'OpenEtherCATsociety / SOEM',
+    category: '机器人与具身智能',
+    tag: '开源 EtherCAT 主站 C 库',
+    desc: '人形机器人与工业机械臂千赫兹伺服总线最常用的轻量级开源主站协议栈，适合对照理解 PDO/SDO、分布式时钟（DC）与状态机。',
+    url: 'https://github.com/OpenEtherCATsociety/SOEM'
+  },
+
+  // 5. 公开神课与权威技术手册 (11)
   {
     title: 'MIT 6.5940: TinyML and Efficient Deep Learning Computing',
     category: '公开神课与手册',
@@ -531,7 +629,7 @@ const filteredResources = computed(() => {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="筛选关键词（如 RK3588、NEON、量化、TensorRT...）"
+          placeholder="筛选关键词（如 RK3588、NEON、量化、ROS2、MuJoCo、VLA...）"
           class="res-search-input"
         />
       </div>
