@@ -1,4 +1,4 @@
-# 端侧 AI 部署 · 本科突围策略与高频面试真题（Q1–Q20）
+# 端侧 AI 部署 · 本科突围策略与高频面试真题（Q1–Q21）
 
 对于**本科学历、刚毕业、通信/嵌入式 C++ 背景**的工程师而言，端侧 AI 求职的核心只有八个字：**避虚就实，以硬克卷**。用实打实的 **`EdgeLLM-Runtime Pro`（Qwen4 精算 + 手写 AVX2/NEON Q4 微内核 + `libllama` 引擎 + `0x68`/CRC16 工业网关）** 征服面试官。
 
@@ -28,9 +28,9 @@
 ### 2. 端侧 AI 旗舰项目怎么写？（直接复用 `EdgeLLM-Runtime Pro` STAR 结构）
 
 > **`EdgeLLM-Runtime Pro`：面向 Qwen4 的端侧大模型 C++17 引擎与工业控制网关**  
-> - **Qwen4 混合架构内存精算**：针对 `Qwen4-35B-A3B`（`3:1 Gated DeltaNet + QSA`、256E Top-8 MoE、20.5B PLE 静态查表）构建零依赖内存与 Decode TPS 精算器，验证 `--lazy-mode auto` 磁盘 `mmap` 懒加载与 MTP 投机解码收益。  
-> - **纯手写 SIMD INT4 微内核**：零第三方 AI 依赖实现 64B 对齐 `Arena` 内存池及 `Q4_0/Q4_K` **x86 AVX2+FMA / ARM64 NEON DotProd** 双平台 Decode GEMV 微内核，精度 `< 1e-4`，较标量实现取得显著加速比。  
-> - **层级 B 引擎与工业规约闭环**：基于 `libllama` C API 封装 Move-Only RAII、Linux 大核绑核与混合状态（KV + 循环状态）前缀快照；实现跨 Token `` `<think>` `` 状态机、GBNF 语法约束与 **`0x68`/CRC16 紧凑二进制控制协议网关**，零格式幻觉下发控制指令。
+> - **Qwen4 混合架构内存精算**：针对 `Qwen4-35B-A3B`（`3:1 Gated DeltaNet + QSA`、256E Top-8 MoE、~20.5B PLE 静态查表）构建零依赖内存与 Decode TPS 精算器，对比 `--lazy-mode auto` 磁盘 `mmap` 懒加载与 `AGofficial/Qwen4-9b`（社区裁剪权重）显存账本。  
+> - **纯手写 SIMD INT4 微内核**：零第三方 AI 依赖实现 64B 对齐 `Arena` 内存池及 `Q4_0×F32` / `Q4_K×F32` / **`Q4_0×Q8_0` 整数点积（x86 AVX2 `_mm256_maddubs_epi16` / ARM64 NEON `sdot`）** 多线程 Decode GEMV 微内核，实测精度与相对加速比（填入你在本地实测的真实数值！）。  
+> - **层级 B 引擎与工业规约闭环**：基于 `libllama` C API 封装 Move-Only RAII、Linux 大核绑核、`use_mmap` 懒加载配置联动与混合状态（KV + 循环状态）前缀快照；实现跨 Token `` `<think>` `` 状态机、GBNF 语法约束与 **`0x68`/CRC16 紧凑二进制控制协议网关**（注明：原生 MTP 与 `--mmproj` 视觉推理当前通过 `llama-server` 编排启动）。
 
 ---
 
@@ -79,3 +79,4 @@
 | **Q18** | **为什么 `Qwen4-35B-A3B` 的 20.5B `PLE / Engram` 查表能停放在 SSD/Host RAM？** | 它是极低算术强度的静态 Bigram/Trigram 哈希查表，每 Token 仅随机读取极少字节，几乎不耗 FLOPs；`llama.cpp` 的 **`--lazy-mode auto`** 通过 OS `mmap` 按需换入页面，释放大量活动 VRAM/RAM。 |
 | **Q19** | **端侧怎么压低无意义 Thinking 延迟并保证设备控制 JSON 100% 合法？** | ① 简单控制指令关闭思考链，C++ 侧写跨 Token 边界状态机实时分离 `` `<think>...</think>` `` 与正文；② 用 **`llama_sampler_init_grammar`（GBNF）** 在 Logits 采样期屏蔽非法 Token，并注意防止 `llama_sampler_sample()` 内部已调用 `accept` 引起的 double-accept 断言崩溃。 |
 | **Q20** | **层级 B（C++ 集成 `libllama` / `RKLLM` / `ExecuTorch`）为何比调 `Ollama` 更有价值？** | ① 零多余进程与 HTTP/JSON 开销，直接零拷贝嵌入业务主进程；② 精准控制 `mmap`/`--lazy-mode`、物理大核绑核、KV 量化、混合状态快照、GBNF 约束与 `std::atomic` 协作打断；③ 可做确定性 `TTFT / ITL / TPS / RSS` 压测与工业协议直连。 |
+| **Q21** | **`MXFP4` / `NVFP4` 块浮点格式与 GGML `Q4_K_M` 有什么区别？** | `MXFP4`（OCP 标准）用 `FP4 E2M1` 配每 32 元素共享 `E8M0`（1 B 纯指数，4.25 bpw），`NVFP4` 细化到每 16 元素配 `E4M3` FP8 scale（~4.50 bpw），更适合 Blackwell/Thor 原生 FP4 硬件；`Q4_K_M` 是 256 元素超块 + 6-bit 整数子缩放（~4.85 bpw），在 CPU/Mac 与 `llama.cpp` 混部中最通用。 |
