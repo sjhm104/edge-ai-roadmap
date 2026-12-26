@@ -710,8 +710,12 @@ int SocketCanBus::poll_joint_feedback(std::vector<JointFeedback>& out_fbks,
 ## 6. 新增双后端 1 kHz 物理仿真伺服节点：`src/mujoco_can_plant.cpp`
 
 本文件同时支撑两种零摩擦工作模式：
-- **模式 A（`-DUSE_MUJOCO=ON`）**：加载 `models/arm_6dof.xml` 驱动真实 **MuJoCo C SDK `mj_step`**（完整多体惯性耦合、科氏力/离心力与重力场）；
+- **模式 A（`-DUSE_MUJOCO=ON`）**：加载 `models/arm_6dof.xml` 驱动真实 **`MuJoCo 4.2.0` C SDK `mj_step`**（完整多体惯性耦合、科氏力/离心力与重力场；2026-12-16 发布的 `4.2.0` 在 `4.0.0` MuJoCo Studio 与 `4.1.0` 可移植 SIMD ~1.4× CPU 加速基础上新增 `mjENBL_PRIMALNOSLIP`，而本项目使用的标准 C API `mj_loadXML` / `mj_makeData` / `mj_step` / `mj_forward` 保持完全兼容）；
 - **模式 B（`-DUSE_MUJOCO=OFF`，默认零依赖）**：无缝回退到解析 6-DOF 二阶动力学，并直接复用 Step 3 的 `kinematics::gravity_torque(q)` 施加真实重力载荷——保证无论是否安装 MuJoCo，重力前馈 A/B 对比实验都具有完全一致的物理真实性！
+
+::: tip `MuJoCo 4.x` `mj_loadXML` 排查提示
+若从旧版 `3.x` 升级至 **`mujoco-4.2.0`** 后出现加载或链接报错，优先核查三项：1. `MUJOCO_ROOT/include/mujoco/mujoco.h` 与 `MUJOCO_ROOT/lib/libmujoco.so` 是否来自同一版本压缩包（可用 `ldd build_mj/mujoco_can_plant` 确认 RPATH）；2. 启动日志打印的 `mj_versionString()` 是否为 `4.2.0`；3. `mj_loadXML` 第二参数传 `nullptr` 时依赖进程工作目录解析相对资源，建议始终传入有效路径并检查 `mj_err` 错误缓冲区文本。
+:::
 
 请创建 `embodied-ctrl-vla-pro/src/mujoco_can_plant.cpp`：
 
@@ -922,7 +926,7 @@ int main(int argc, char** argv) {
   }
   mj_forward(mj_model, mj_data);
   std::cout << "[Plant] Backend: MuJoCo C SDK " << mj_versionString()
-            << " | MJCF='" << cfg.mjcf_path << "'\n";
+            << " (4.2.0-ready) | MJCF='" << cfg.mjcf_path << "'\n";
 #else
   // 解析回退动力学：有效关节惯量与粘性阻尼，并施加与 kinematics_ik 同源的真实重力载荷
   const std::array<float, kNumJoints> inertia{0.18f, 0.22f, 0.14f, 0.06f, 0.05f, 0.03f};
@@ -1097,7 +1101,7 @@ int main(int argc, char** argv) {
 ## 7. 本步设计核验清单
 
 - `models/arm_6dof.xml` 质量/质心/关节轴与 Step 3 `kinematics_ik.cpp` 参数 100% 对齐；
-- `mujoco_can_plant.cpp` 通过 `#ifdef USE_MUJOCO` 实现**零改动切换真实 MuJoCo C SDK 与解析重力动力学**；
+- `mujoco_can_plant.cpp` 通过 `#ifdef USE_MUJOCO` 实现**零改动切换真实 `MuJoCo 4.2.0` C SDK 与解析重力动力学**；
 - 控制器仅订阅 `0x201..0x206`，仿真本体仅订阅 `0x101..0x106`，双向内核过滤零回环干扰。
 
 接下来进入 **[Step 3：C++17 FK / DLS 抗奇异逆运动学、重力前馈补偿与零分配 VLA 推理核 →](/embodied/project/step3-kinematics-gravity-and-vla)**。

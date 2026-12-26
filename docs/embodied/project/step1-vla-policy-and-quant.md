@@ -1,14 +1,19 @@
 ---
 title: Step 1：6-DOF 多模态 VLA Action Chunking 策略导出、量化诊断与 vcan0 初始化
-description: 在 VMware Ubuntu 24.04.5 LTS（Miniconda Python 3.10）上训练并静态导出 6-DOF H=16 多模态 Action Chunking 策略（兼容 PyTorch 2.6+/2.14 dynamo=False + ONNX opset 13 + onnxsim），定量对比 INT8 全量化与保护 action_head 混合精度误差，并幂等配置 SocketCAN vcan0。
+description: 在 VMware Ubuntu 24.04.5 LTS（Miniconda Python 3.10）上训练并静态导出轻量级 6-DOF H=16 Action-Chunking 代理策略（兼容 PyTorch 2.6+/2.14 dynamo=False + ONNX opset 13 + onnxsim），定量对比 INT8 全量化与保护 action_head 混合精度误差，提供 LeRobot/SmolVLA 标准适配器，并幂等配置 SocketCAN vcan0。
 ---
 
-# Step 1：6-DOF 多模态 VLA Action Chunking 策略导出、量化诊断与 `vcan0` 初始化
+# Step 1：轻量级 Action-Chunking 代理策略导出、量化诊断、`SmolVLA` 适配与 `vcan0` 初始化
 
-> **本步目标**：在 **纯 CPU 的 VMware Ubuntu 24.04.5 LTS（Miniconda Python 3.10）** 上完成离线策略流水线与虚拟硬件总线准备（交付 3 个零省略文件）：
-> 1. `tools/train_and_export_vla.py`：纯 CPU 训练具备真实闭环跟踪能力的 **6-DOF 多模态 `H=16` Action Chunking 策略网络**（`obs [1, 24]` → `action_chunk [1, 16, 6]`），显式传 `dynamo=False` 兼容 PyTorch 2.6+/2.14 导出通道，运行 `onnxsim` 化简并验证 PyTorch vs ORT 数值 parity；
+> **本步目标**：在 **纯 CPU 的 VMware Ubuntu 24.04.5 LTS（Miniconda Python 3.10）** 上完成离线策略流水线、真实 VLA 适配接口与虚拟硬件总线准备（交付 **4 个零省略文件**）：
+> 1. `tools/train_and_export_vla.py`：纯 CPU 训练具备真实闭环跟踪能力的 **轻量级 6-DOF `H=16` Action-Chunking 代理策略（`VlaActionChunkPolicy`，~336K 参数）**（`obs [1, 24]` → `action_chunk [1, 16, 6]`），显式传 `dynamo=False` 兼容 PyTorch 2.6+/2.14 导出通道，运行 `onnxsim` 化简并验证 PyTorch vs ORT 数值 parity；
 > 2. `tools/verify_quant_policy.py`：执行 **FP32 / 全量 INT8 QDQ / 保护 `action_head` 混合精度 INT8** 三组定量对比，实测连续动作回归头量化掉点；
-> 3. `tools/setup_vcan.sh`：幂等加载 Ubuntu 24.04.5 内核 `vcan` 模块并拉起 `vcan0` 虚拟 CAN 总线。
+> 3. `tools/lerobot_smolvla_bridge.py`：遵循同一 `[H=16, D=6]` + `obs_ts_ns` 契约的 **Hugging Face `LeRobot` / `SmolVLA`（`<0.5B`）或远程 `π0.5` 服务适配器**（支持 `--backend mock | smolvla`、`--chunk-hz 20`、`--udp-port 5555` 与 `--stdout-json`）；
+> 4. `tools/setup_vcan.sh`：幂等加载 Ubuntu 24.04.5 内核 `vcan` 模块并拉起 `vcan0` 虚拟 CAN 总线。
+
+::: tip 诚实命名说明：本地代理策略 vs 真实视觉语言大模型
+`VlaActionChunkPolicy` 是一款**轻量级 Action-Chunking 代理策略（surrogate policy）**，专为在 **8 GB 纯 CPU 的 VMware** 上确定性验证 **ONNX 混合精度量化、Wait-Free `TripleBuffer`、`TemporalEnsembler`、500 Hz SocketCAN 闭环与主动阻尼安全 FSM** 而设计——**它不是在本地运行 7B VLM 大模型**。若需接入真实视觉+语言条件策略，可直接通过本步新增的 `tools/lerobot_smolvla_bridge.py` 将 `SmolVLA`（`<0.5B`）或远端 GPU 上的 `π0.5` 推理服务接入完全相同的 `[H=16, D=6]` Action Chunk 契约。
+:::
 
 ---
 
@@ -543,7 +548,323 @@ if __name__ == "__main__":
 
 ---
 
-## 5. 完整源码：`tools/setup_vcan.sh`
+## 5. 完整源码：`tools/lerobot_smolvla_bridge.py`（真实 `LeRobot` / `SmolVLA` 标准适配器）
+
+该脚本在不污染 C++ 500 Hz 实时闭环的前提下，演示如何将真实的 **Hugging Face `LeRobot` / `SmolVLA`（`<0.5B`）** 视觉+语言策略（或部署在远端 GPU 工作站上的 **`π0.5` 服务**）接入与本地代理策略完全一致的 `[H=16, D=6]` Action Chunk 契约（含 `obs_ts_ns` 观测时间戳、推理延迟统计与关节软限位安全裁剪）。
+
+请创建 `embodied-ctrl-vla-pro/tools/lerobot_smolvla_bridge.py`：
+
+```python
+#!/usr/bin/env python3
+"""
+EmbodiedCtrl-VLA Pro — Step 1:
+LeRobot / SmolVLA (<0.5B) (or remote pi0.5 server) Action-Chunk adapter.
+
+Publishes standardized [H=16, D=6] Action Chunk JSON packets containing
+`obs_ts_ns`, latency telemetry, and safety-clamped joint targets over UDP
+or stdout JSONL so the 500 Hz C++ RT controller stays cleanly decoupled from
+heavy Python/VLM runtimes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import sys
+import time
+from typing import Any
+
+import numpy as np
+
+NUM_JOINTS = 6
+CHUNK_HORIZON = 16
+DEFAULT_POLICY_DT = 0.05  # 20 Hz -> 50 ms per chunk step
+JOINT_MIN = np.array([-2.6, -2.2, -2.5, -2.8, -2.4, -3.0], dtype=np.float32)
+JOINT_MAX = np.array([2.6, 2.2, 2.5, 2.8, 2.4, 3.0], dtype=np.float32)
+
+
+def parse_vec6(csv_text: str, name: str) -> np.ndarray:
+    parts = [p.strip() for p in csv_text.split(",") if p.strip()]
+    if len(parts) != NUM_JOINTS:
+        raise ValueError(f"--{name} expects {NUM_JOINTS} comma-separated floats, got {len(parts)}")
+    return np.array([float(x) for x in parts], dtype=np.float32)
+
+
+def clamp_action_chunk(chunk: np.ndarray, max_rad: float) -> np.ndarray:
+    arr = np.asarray(chunk, dtype=np.float32)
+    if arr.shape != (CHUNK_HORIZON, NUM_JOINTS):
+        raise ValueError(
+            f"Invalid action chunk shape {arr.shape}; expected ({CHUNK_HORIZON}, {NUM_JOINTS})"
+        )
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("Non-finite value (NaN/Inf) detected in policy action chunk")
+    low = np.maximum(JOINT_MIN, -abs(max_rad))
+    high = np.minimum(JOINT_MAX, abs(max_rad))
+    return np.clip(arr, low, high)
+
+
+def compute_mock_chunk(
+    q_obs: np.ndarray,
+    dq_obs: np.ndarray,
+    q_goal: np.ndarray,
+    policy_dt: float,
+) -> np.ndarray:
+    """Critically damped [16, 6] surrogate chunk matching train_and_export_vla.py."""
+    e0 = q_obs - q_goal
+    wn = 2.6 + 1.2 / (1.0 + np.abs(e0))
+    t_grid = (np.arange(1, CHUNK_HORIZON + 1, dtype=np.float32) * policy_dt)[:, None]
+    decay = np.exp(-wn[None, :] * t_grid)
+    chunk = q_goal[None, :] + (e0[None, :] + (dq_obs[None, :] + wn[None, :] * e0[None, :]) * t_grid) * decay
+    return chunk.astype(np.float32)
+
+
+def adapt_to_chunk_16x6(raw_action: np.ndarray) -> np.ndarray:
+    """Adapt single-step or variable-horizon model output into exact [16, 6]."""
+    arr = np.asarray(raw_action, dtype=np.float32)
+    if arr.ndim == 1:
+        if arr.shape[0] < NUM_JOINTS:
+            padded = np.zeros(NUM_JOINTS, dtype=np.float32)
+            padded[: arr.shape[0]] = arr
+            arr = padded
+        arr = np.repeat(arr[:NUM_JOINTS][None, :], CHUNK_HORIZON, axis=0)
+    elif arr.ndim == 2:
+        if arr.shape[1] < NUM_JOINTS:
+            padded = np.zeros((arr.shape[0], NUM_JOINTS), dtype=np.float32)
+            padded[:, : arr.shape[1]] = arr
+            arr = padded
+        else:
+            arr = arr[:, :NUM_JOINTS]
+        if arr.shape[0] < CHUNK_HORIZON:
+            pad_tail = np.repeat(arr[-1:, :], CHUNK_HORIZON - arr.shape[0], axis=0)
+            arr = np.concatenate([arr, pad_tail], axis=0)
+        elif arr.shape[0] > CHUNK_HORIZON:
+            arr = arr[:CHUNK_HORIZON, :]
+    else:
+        raise ValueError(f"Unsupported policy output shape: {arr.shape}")
+    return arr
+
+
+class MockChunkBackend:
+    name = "mock"
+
+    def __init__(self, q_goal: np.ndarray, policy_dt: float) -> None:
+        self.q_goal = q_goal
+        self.policy_dt = policy_dt
+
+    def predict(self, q_obs: np.ndarray, dq_obs: np.ndarray, task: str) -> np.ndarray:
+        _ = task
+        return compute_mock_chunk(q_obs, dq_obs, self.q_goal, self.policy_dt)
+
+
+class SmolVlaBackend:
+    """Adapter for Hugging Face LeRobot SmolVLA (<0.5B) checkpoint inference."""
+
+    name = "smolvla"
+
+    def __init__(self, model_id: str, device: str | None = None) -> None:
+        try:
+            import torch  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "PyTorch is required for --backend smolvla.\n"
+                "Install with:\n"
+                "  pip install torch --index-url https://download.pytorch.org/whl/cpu\n"
+                "Or run in mock mode on pure-CPU VMware:\n"
+                "  python3 tools/lerobot_smolvla_bridge.py --backend mock --stdout-json"
+            ) from exc
+
+        policy_cls = None
+        for module_path in (
+            "lerobot.policies.smolvla.modeling_smolvla",
+            "lerobot.common.policies.smolvla.modeling_smolvla",
+        ):
+            try:
+                mod = __import__(module_path, fromlist=["SmolVLAPolicy"])
+                policy_cls = getattr(mod, "SmolVLAPolicy")
+                break
+            except (ImportError, AttributeError):
+                continue
+
+        if policy_cls is None:
+            raise RuntimeError(
+                "Hugging Face `lerobot` SmolVLA package is not installed in this environment.\n"
+                "To connect a real <0.5B SmolVLA worker:\n"
+                "  1) Install: pip install 'lerobot[smolvla]'\n"
+                "  2) Run on a GPU host (or remote pi0.5 server) and stream UDP chunks:\n"
+                "     python3 tools/lerobot_smolvla_bridge.py --backend smolvla "
+                "--model-id lerobot/smolvla_base --udp-host <ROBOT_IP> --udp-port 5555\n"
+                "  3) On 8 GB pure-CPU VMware without GPU weights, use --backend mock:\n"
+                "     python3 tools/lerobot_smolvla_bridge.py --backend mock --chunk-hz 20 --stdout-json"
+            )
+
+        self._torch = torch
+        self._device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self._policy = policy_cls.from_pretrained(model_id).to(self._device)
+        self._policy.eval()
+
+    def predict(self, q_obs: np.ndarray, dq_obs: np.ndarray, task: str) -> np.ndarray:
+        _ = dq_obs
+        state_t = self._torch.from_numpy(q_obs).float().unsqueeze(0).to(self._device)
+        # Placeholder zero RGB frame demonstrates the multimodal tensor key contract.
+        # Replace with live camera frames (e.g., USB/RealSense 256x256 RGB) on robot/GPU host.
+        image_t = self._torch.zeros((1, 3, 256, 256), dtype=self._torch.float32, device=self._device)
+        obs_dict: dict[str, Any] = {
+            "observation.state": state_t,
+            "observation.images.top": image_t,
+            "task": [task],
+        }
+        with self._torch.no_grad():
+            action_out = self._policy.select_action(obs_dict)
+        if hasattr(action_out, "detach"):
+            action_np = action_out.detach().cpu().numpy()
+        else:
+            action_np = np.asarray(action_out, dtype=np.float32)
+        if action_np.ndim == 3:
+            action_np = action_np[0]
+        return adapt_to_chunk_16x6(action_np)
+
+
+def build_packet(
+    seq: int,
+    backend_name: str,
+    obs_ts_ns: int,
+    publish_ts_ns: int,
+    infer_ms: float,
+    policy_dt: float,
+    task: str,
+    q_obs: np.ndarray,
+    action_chunk: np.ndarray,
+) -> dict[str, Any]:
+    return {
+        "schema": "ecvla_action_chunk_v1",
+        "seq": seq,
+        "backend": backend_name,
+        "obs_ts_ns": obs_ts_ns,
+        "publish_ts_ns": publish_ts_ns,
+        "infer_ms": round(infer_ms, 4),
+        "chunk_horizon": CHUNK_HORIZON,
+        "action_dim": NUM_JOINTS,
+        "policy_dt_s": policy_dt,
+        "task": task,
+        "q_obs": [round(float(v), 5) for v in q_obs],
+        "action_chunk": [[round(float(v), 5) for v in row] for row in action_chunk],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Bridge mock or LeRobot/SmolVLA (<0.5B) inference into [H=16, D=6] Action Chunk JSON."
+    )
+    parser.add_argument("--backend", choices=("mock", "smolvla"), default="mock")
+    parser.add_argument("--model-id", default="lerobot/smolvla_base")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--task", default="reach target joint pose smoothly")
+    parser.add_argument("--chunk-hz", type=float, default=20.0)
+    parser.add_argument("--udp-host", default="127.0.0.1")
+    parser.add_argument("--udp-port", type=int, default=5555)
+    parser.add_argument(
+        "--stdout-json",
+        action="store_true",
+        help="Emit JSONL packets to stdout instead of opening a UDP socket.",
+    )
+    parser.add_argument("--init-q", default="0.0,0.0,0.0,0.0,0.0,0.0")
+    parser.add_argument("--target-q", default="0.80,-0.60,0.90,-0.50,0.70,-0.40")
+    parser.add_argument("--max-rad", type=float, default=2.5)
+    parser.add_argument(
+        "--num-steps",
+        type=int,
+        default=0,
+        help="Stop after N chunks (0 = stream continuously until Ctrl-C).",
+    )
+    args = parser.parse_args()
+
+    if args.chunk_hz <= 0.0:
+        print("[Bridge] ERROR: --chunk-hz must be > 0", file=sys.stderr)
+        return 1
+
+    policy_dt = 1.0 / args.chunk_hz
+    q_obs = parse_vec6(args.init_q, "init-q")
+    dq_obs = np.zeros(NUM_JOINTS, dtype=np.float32)
+    q_goal = parse_vec6(args.target_q, "target-q")
+
+    if args.backend == "mock":
+        backend: MockChunkBackend | SmolVlaBackend = MockChunkBackend(q_goal, policy_dt)
+    else:
+        try:
+            backend = SmolVlaBackend(args.model_id, device=args.device)
+        except RuntimeError as exc:
+            print(f"[Bridge] {exc}", file=sys.stderr)
+            return 2
+
+    udp_sock: socket.socket | None = None
+    if not args.stdout_json:
+        udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    if not args.stdout_json:
+        print(
+            f"[Bridge] Streaming backend={backend.name} | {args.chunk_hz:.1f} Hz | "
+            f"target={args.udp_host}:{args.udp_port} | contract=[{CHUNK_HORIZON},{NUM_JOINTS}]",
+            file=sys.stderr,
+        )
+
+    seq = 0
+    next_deadline = time.monotonic()
+    try:
+        while args.num_steps == 0 or seq < args.num_steps:
+            seq += 1
+            obs_ts_ns = time.monotonic_ns()
+            t0 = time.perf_counter_ns()
+            raw_chunk = backend.predict(q_obs, dq_obs, args.task)
+            safe_chunk = clamp_action_chunk(raw_chunk, args.max_rad)
+            t1 = time.perf_counter_ns()
+            publish_ts_ns = time.monotonic_ns()
+            infer_ms = (t1 - t0) * 1e-6
+
+            packet = build_packet(
+                seq=seq,
+                backend_name=backend.name,
+                obs_ts_ns=obs_ts_ns,
+                publish_ts_ns=publish_ts_ns,
+                infer_ms=infer_ms,
+                policy_dt=policy_dt,
+                task=args.task,
+                q_obs=q_obs,
+                action_chunk=safe_chunk,
+            )
+            payload = json.dumps(packet, separators=(",", ":"))
+            if args.stdout_json:
+                print(payload, flush=True)
+            elif udp_sock is not None:
+                udp_sock.sendto(payload.encode("utf-8"), (args.udp_host, args.udp_port))
+
+            # Advance mock internal state one step along chunk[0] for closed-loop preview
+            if args.backend == "mock":
+                dq_obs = (safe_chunk[0] - q_obs) / policy_dt
+                q_obs = safe_chunk[0].copy()
+
+            next_deadline += policy_dt
+            sleep_s = next_deadline - time.monotonic()
+            if sleep_s > 0.0:
+                time.sleep(sleep_s)
+            else:
+                next_deadline = time.monotonic()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if udp_sock is not None:
+            udp_sock.close()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+---
+
+## 6. 完整源码：`tools/setup_vcan.sh`
 
 请创建 `embodied-ctrl-vla-pro/tools/setup_vcan.sh`：
 
@@ -587,18 +908,21 @@ fi
 
 ---
 
-## 6. 本步实操与预期输出
+## 7. 本步实操与预期输出
 
 ```bash
 conda activate embodied-vla
 
-# 1. 训练并静态导出 FP32 ONNX（纯 CPU 约 10-15 秒）
+# 1. 训练并静态导出轻量级 FP32 代理策略 ONNX（纯 CPU 约 10-15 秒）
 python3 tools/train_and_export_vla.py
 
 # 2. 执行全量 INT8 vs Action-Head 混合精度量化诊断
 python3 tools/verify_quant_policy.py
 
-# 3. 初始化 vcan0 虚拟总线
+# 3. 冒烟验证 LeRobot/SmolVLA 标准 [16,6] 适配器（mock 模式，零 GPU 依赖）
+python3 tools/lerobot_smolvla_bridge.py --backend mock --chunk-hz 20 --num-steps 3 --stdout-json
+
+# 4. 初始化 vcan0 虚拟总线
 chmod +x tools/setup_vcan.sh
 ./tools/setup_vcan.sh vcan0
 ```

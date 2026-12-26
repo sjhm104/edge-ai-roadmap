@@ -5,10 +5,10 @@ description: 100% 完整源码：集成重力前馈补偿、Cubic Hermite 双缓
 
 # Step 5：500 Hz 闭环主程、ROS 2 Jazzy 桥接、Modern CMake 与 STAR 简历模板
 
-> **本步目标**：完成 `EmbodiedCtrl-VLA Pro` 全部 **22 个文件**的最终合龙与端到端验收——交付最后 **3 个完整源码文件**：
-> 1. `src/main_controller.cpp`：20 Hz / 500 Hz 无锁双线程闭环主控 `embodied_ctrl`，集成 **MIT/运动学启动自检、重力前馈补偿（支持 `--no-gravity-comp` A/B 对比）、Cubic Hermite 时序融合、6 态主动阻尼 FSM、故障触发 CRC32 黑匣子落盘、末端笛卡尔误差遥测** 与 `--inject-policy-stall-sec` 策略卡顿注入；
-> 2. `src/ros2_vla_bridge.cpp`：面向 **Ubuntu 24.04.5 LTS + ROS 2 Jazzy Jalisco** 的隔离桥接节点（`-DENABLE_ROS2=ON`）；
-> 3. `CMakeLists.txt`：Modern CMake 一键支持 `-DORT_ROOT` / `-DUSE_MUJOCO` / `-DENABLE_ROS2` / `-DENABLE_ASAN`，并自动写入 `BUILD_RPATH`。
+> **本步目标**：完成 `EmbodiedCtrl-VLA Pro` 全部 **24 个文件**的最终合龙与端到端验收——交付最后 **3 个完整源码文件**：
+> 1. `src/main_controller.cpp`：20 Hz / 500 Hz 无锁双线程闭环主控 `embodied_ctrl`，集成 **MIT/运动学启动自检、重力前馈补偿（支持 `--no-gravity-comp` A/B 对比）、Cubic Hermite 时序融合、6 态主动阻尼 FSM、故障触发 CRC32 黑匣子落盘、末端笛卡尔误差与任务级收斂指标（`settled_within_20mm` / `hold_time_ms` / `settling_time_ms`）** 及 `--inject-policy-stall-sec` 策略卡顿注入；
+> 2. `src/ros2_vla_bridge.cpp`：面向 **Ubuntu 24.04.5 LTS + ROS 2 Jazzy Jalisco** 的隔离桥接节点（`-DENABLE_ROS2=ON`；生态注记：`ROS 2 Lyrical Luth` 已于 2026 年 5 月发布，本项目仍严格以 Jazzy 为目标基线）；
+> 3. `CMakeLists.txt`：Modern CMake 一键支持 `-DORT_ROOT` / `-DUSE_MUJOCO`（`mujoco-4.2.0`） / `-DENABLE_ROS2` / `-DENABLE_ASAN`，并自动写入 `BUILD_RPATH`。
 
 ---
 
@@ -298,6 +298,16 @@ int main(int argc, char** argv) {
   uint64_t active_err_samples = 0;
   uint64_t rt_ticks = 0;
 
+  // 任务级验收指标：末端误差 <= 20 mm 且连续保持 >= 200 ms（100 拍 @ 500 Hz）
+  constexpr double kSettleEeThreshM = 0.020;
+  constexpr int64_t kSettleHoldNs = 200'000'000LL;
+  int64_t active_enter_ns = -1;
+  int64_t within_20mm_since_ns = -1;
+  int64_t current_hold_ns = 0;
+  int64_t max_hold_ns = 0;
+  bool settled_within_20mm = false;
+  double settling_time_ms = -1.0;
+
   const kinematics::Pose goal_ee = kinematics::compute_fk(cfg.target_q);
   std::cout << "[Ctrl] Starting 500Hz RT + 20Hz VLA on '" << cfg.iface
             << "' | interp=" << (cfg.use_cubic_interp ? "cubic_hermite" : "linear")
@@ -393,6 +403,33 @@ int main(int argc, char** argv) {
     bus.send_all_cmds(safe_cmd);
 
     const double elapsed_sec = static_cast<double>(tick_now_ns - run_start_ns) * 1e-9;
+    double tick_ee_err_m = -1.0;
+    if (cur_state.valid && fsm.state() == SafetyState::ACTIVE) {
+      if (active_enter_ns < 0) {
+        active_enter_ns = tick_now_ns;
+      }
+      tick_ee_err_m = kinematics::vec3_distance(goal_ee.pos, kinematics::compute_fk(cur_state.q).pos);
+      if (tick_ee_err_m <= kSettleEeThreshM) {
+        if (within_20mm_since_ns < 0) {
+          within_20mm_since_ns = tick_now_ns;
+        }
+        current_hold_ns = tick_now_ns - within_20mm_since_ns;
+        if (current_hold_ns > max_hold_ns) {
+          max_hold_ns = current_hold_ns;
+        }
+        if (!settled_within_20mm && current_hold_ns >= kSettleHoldNs) {
+          settled_within_20mm = true;
+          settling_time_ms = ns_to_ms(within_20mm_since_ns - active_enter_ns);
+        }
+      } else {
+        within_20mm_since_ns = -1;
+        current_hold_ns = 0;
+      }
+    } else if (within_20mm_since_ns >= 0) {
+      within_20mm_since_ns = -1;
+      current_hold_ns = 0;
+    }
+
     if (fsm.state() == SafetyState::ACTIVE && elapsed_sec >= 0.4 * cfg.duration_sec) {
       for (int j = 0; j < kNumJoints; ++j) {
         const double err = static_cast<double>(cfg.target_q[static_cast<size_t>(j)] - cur_state.q[static_cast<size_t>(j)]);
@@ -406,7 +443,9 @@ int main(int argc, char** argv) {
       for (int j = 0; j < kNumJoints; ++j) {
         max_err = std::max(max_err, std::fabs(cfg.target_q[static_cast<size_t>(j)] - cur_state.q[static_cast<size_t>(j)]));
       }
-      const double ee_err_mm = kinematics::vec3_distance(goal_ee.pos, kinematics::compute_fk(cur_state.q).pos) * 1000.0;
+      const double ee_err_mm = ((tick_ee_err_m >= 0.0)
+                                    ? tick_ee_err_m
+                                    : kinematics::vec3_distance(goal_ee.pos, kinematics::compute_fk(cur_state.q).pos)) * 1000.0;
       std::cout << std::fixed << std::setprecision(3)
                 << "[Ctrl t=" << std::setprecision(1) << elapsed_sec << "s] "
                 << "FSM=" << std::left << std::setw(13) << safety_state_name(fsm.state())
@@ -470,6 +509,9 @@ int main(int argc, char** argv) {
   m.final_ee_err_m = kinematics::vec3_distance(goal_ee.pos, kinematics::compute_fk(cur_state.q).pos);
   m.final_state = fsm.state();
 
+  const double hold_time_ms = ns_to_ms(max_hold_ns);
+  const double goal_success_rate_pct = settled_within_20mm ? 100.0 : 0.0;
+
   std::cout << "\n================ EmbodiedCtrl-VLA Pro 闭环验收报告 ================\n"
             << std::fixed << std::setprecision(3)
             << "  RT 500Hz Ticks        : " << m.rt_ticks << "\n"
@@ -488,6 +530,17 @@ int main(int argc, char** argv) {
             << (m.tracking_rmse_rad * 180.0 / 3.141592653589793) << " deg)\n"
             << "  Final Max / EE Error  : " << m.final_max_err_rad << " rad | "
             << std::setprecision(2) << (m.final_ee_err_m * 1000.0) << " mm\n"
+            << "  Goal Reach (<=20mm)   : "
+            << "settled_within_20mm=" << (settled_within_20mm ? "true" : "false")
+            << " | success_rate=" << std::setprecision(1) << goal_success_rate_pct << "%"
+            << " | hold_time_ms=" << hold_time_ms
+            << " | settle_ms=";
+  if (settled_within_20mm) {
+    std::cout << settling_time_ms;
+  } else {
+    std::cout << "N/A";
+  }
+  std::cout << "\n"
             << "  Safety FSM Summary    : final=" << safety_state_name(m.final_state)
             << " | watchdog=" << m.watchdog_triggers
             << " | recoveries=" << fsm.recovery_count()
@@ -511,6 +564,10 @@ int main(int argc, char** argv) {
 ## 2. 完整源码：可选 ROS 2 Jazzy 隔离桥接节点 `src/ros2_vla_bridge.cpp`
 
 面向 **Ubuntu 24.04.5 LTS + ROS 2 Jazzy Jalisco** 的桥接设计严格遵守实时隔离铁律：**绝不在 500 Hz 伺服线程内执行 DDS 序列化或 `rclcpp` 回调**，全部通过 Wait-Free `TripleBuffer<T>` 隔离（详见 [ROS 2 Jazzy 与 DDS 零拷贝](/embodied/tutorials/01-ros2-jazzy-dds-zerocopy)）。
+
+::: info 与真实 `ros2_control` 插件的衔接说明
+为了降低零外部依赖学习与单独调试成本，`ros2_vla_bridge.cpp` 采用独立 `rclcpp::Node` 直接承载 `SocketCanBus` 与双线程闭环。若后续需接入 **MoveIt 2 / `controller_manager` 生态**，可按 [ros2_control 与硬件抽象](/embodied/tutorials/03-ros2-control-and-hardware-abstraction) 的标准范式，将 `IRobotBus` / `SocketCanBus` 封装进 `hardware_interface::SystemInterface` 插件（在 `on_activate()` 打开总线、`read()` 非阻塞排空反馈、`write()` 下发 MIT 帧），并保持 `ros2_control` `controller_manager` 的实时周期与上层 VLA `ActionChunk` 异步隔离。
+:::
 
 请创建 `embodied-ctrl-vla-pro/src/ros2_vla_bridge.cpp`：
 
@@ -934,7 +991,7 @@ if(USE_MUJOCO)
   if(NOT EXISTS "${MUJOCO_INCLUDE_DIR}/mujoco/mujoco.h")
     message(FATAL_ERROR
       "Could not find mujoco/mujoco.h under MUJOCO_ROOT='${MUJOCO_ROOT}'.\n"
-      "Pass -DMUJOCO_ROOT=/path/to/mujoco-3.x.x")
+      "Pass -DMUJOCO_ROOT=/path/to/mujoco-4.2.0")
   endif()
   target_compile_definitions(mujoco_can_plant PRIVATE USE_MUJOCO)
   target_include_directories(mujoco_can_plant PRIVATE "${MUJOCO_INCLUDE_DIR}")
@@ -988,9 +1045,10 @@ wget https://github.com/microsoft/onnxruntime/releases/download/v1.18.1/onnxrunt
 tar -xzf onnxruntime-linux-x64-1.18.1.tgz
 mv onnxruntime-linux-x64-1.18.1 onnxruntime
 
-# （可选）若要启用真实 MuJoCo C SDK 物理步进，再解压 MuJoCo 到 third_party/mujoco：
-# wget https://github.com/google-deepmind/mujoco/releases/download/3.2.6/mujoco-3.2.6-linux-x86_64.tar.gz
-# tar -xzf mujoco-3.2.6-linux-x86_64.tar.gz && mv mujoco-3.2.6 mujoco
+# （可选）若要启用真实 MuJoCo 4.2.0 C SDK（2026-12-16 发布）物理步进，再解压到 third_party/mujoco：
+#   - 4.0.0: MuJoCo Studio  |  4.1.0: portable SIMD (~1.4x CPU speedup)  |  4.2.0: mjENBL_PRIMALNOSLIP
+# wget https://github.com/google-deepmind/mujoco/releases/download/4.2.0/mujoco-4.2.0-linux-x86_64.tar.gz
+# tar -xzf mujoco-4.2.0-linux-x86_64.tar.gz && mv mujoco-4.2.0 mujoco
 cd ..
 
 # 2A. 零外部依赖核心构建（默认解析重力动力学）
@@ -1114,23 +1172,28 @@ ros2 topic pub --once /target_pose std_msgs/msg/Float64MultiArray \
 | **RT 唤醒抖动 P50 / P99** | `35–80 us` / `180–450 us` | `40–90 us` / `200–500 us` | `40–90 us` / `200–500 us` | `40–90 us` / `200–500 us` |
 | **20 Hz Mixed-INT8 推理 P50 / P99** | `0.30–0.65 ms` / `0.7–1.4 ms` | `0.30–0.65 ms` / `0.7–1.4 ms` | `0.30–0.65 ms` / `0.7–1.4 ms` | `0.30–0.65 ms` / `0.7–1.4 ms` |
 | **稳态追踪 RMSE（6 轴）** | `0.008–0.018 rad` | `0.012–0.025 rad`（自恢复） | `0.012–0.025 rad`（自恢复） | `N/A`（锁死卸荷） |
+| **任务级收敛（`settled_within_20mm`）** | `true`（`hold_time_ms >= 200`, `100%`） | 恢复后可收敛（视断联窗口而定） | 恢复后可收敛（视卡顿窗口而定） | `false`（安全急停锁死） |
 | **最终状态机 / 触发计数** | `ACTIVE` / `wd=0, estop=0` | `ACTIVE` / `wd=1, rec=1` | `ACTIVE` / `wd=1, rec=1` | `ESTOP_LATCHED` / `estop=1` |
 | **黑匣子 `ECVLA1` CRC32 校验** | `OK`（`NONE/EOT`） | `OK`（`CAN_TIMEOUT`） | `OK`（`POLICY_TIMEOUT`） | `OK`（`COLLISION_TORQUE`） |
 | **ASan / UBSan 审计** | `0 leaks / 0 errors` | `0 leaks / 0 errors` | `0 leaks / 0 errors` | `0 leaks / 0 errors` |
 
 ---
 
-## 7. 机器人 / 具身智能求职 STAR 简历模板
+## 7. 机器人 / 具身智能求职 STAR 简历模板（诚实防拷打版）
 
-将以下内容按你本机实测数据替换后直接填入简历（建议同时把 `candump` 截图与 `decode_blackbox.py` 导出的故障波形曲线放进 GitHub README）：
+将以下内容按你本机实测数据替换后填入简历。**重要原则**：面试官最反感将轻量 MLP/代理模型包装成“本地跑通 7B VLA 大模型”，以下表述 100% 诚实、可验证、且突出真正高价值的系统/运控/部署深度（建议同时将 `candump` 截图、`verify_gravity_pinocchio.py` 校验输出与 `decode_blackbox.py` 导出的故障波形曲线放进 GitHub README）：
 
-> **EmbodiedCtrl-VLA Pro：全栈具身智能实时控制与 VLA 部署引擎（独立设计 · C++17 / MuJoCo / SocketCAN / ONNX Runtime / ROS 2 Jazzy）**
-> - **背景与目标（S & T）**：针对端侧 VLA Action Chunking 策略（20 Hz）与底层伺服执行（500 Hz）跨频异步部署中的推理抖动、重力静差与故障难追溯三大痛点，在 Ubuntu 24.04.5 LTS 纯 CPU 环境下设计并实现了一套覆盖 **物理仿真 → 运动学/动力学 → 混合精度 AI 推理 → 硬实时控制 → 安全取证** 的 22 文件 C++17 闭环系统。
+> **EmbodiedCtrl-VLA Pro：面向 Action-Chunking 策略部署的纯 CPU 实时控制闭环与安全验证平台（独立设计 · C++17 / `MuJoCo 4.2.0` / SocketCAN / ONNX Runtime / ROS 2 Jazzy）**
+> - **背景与目标（S & T）**：针对端侧 Action-Chunking 策略（20 Hz）与底层伺服控制（500 Hz）跨频异步部署中的量化动作头掉点、推理抖动、重力静差与故障难追溯问题，在 Ubuntu 24.04.5 LTS 纯 CPU 虚拟机上设计并实现了一套 **24 文件 C++17 Virtual-HIL 闭环系统**；**明确采用轻量级 `VlaActionChunkPolicy` 代理策略（`~336K` 参数，`obs [1,24] -> action_chunk [1,16,6]`）** 以确定性压测部署与控制基础设施，并通过标准 JSON/UDP 适配器对接真实 `LeRobot`/`SmolVLA`（`<0.5B`）或远程 `π0.5` 服务。
 > - **核心工程落地（A）**：
->   1. **真实物理仿真与位域总线**：构建标准 6-DOF MJCF 模型与 1 kHz 双后端 `mujoco_can_plant`（MuJoCo C SDK `mj_step` / 同源解析重力动力学无缝回退），手写逐位精确的 MIT 8 字节 SocketCAN 驱动（`0x101..0x106` / `0x201..0x206`）与内核态硬件过滤；
->   2. **零依赖运控与重力前馈**：独立实现 6-DOF 几何 FK、几何雅可比、DLS 阻尼最小二乘抗奇异 IK（零 Eigen/零堆分配）与虚功法连杆重力前馈补偿 $\tau_g(q)$，消除大臂水平悬停重力静差；
->   3. **混合精度量化与无锁跨频融合**：诊断并修复连续动作回归头 `action_head` 的 INT8 量化掉点（Mixed-Precision 相对 FP32 误差降低 **5×+**）；通过 ONNX Runtime 预绑定零 `malloc` 推理引擎、Wait-Free `TripleBuffer<T>`、SPSC `ActionChunkRing` 与 **延迟补偿 Cubic Hermite `TemporalEnsembler`** 实现 20 Hz→500 Hz $C^1$ 平滑升频；
->   4. **6 状态主动阻尼 FSM、黑匣子与 ROS 2 隔离**：实现 `INIT → CALIBRATING → READY → ACTIVE → DAMPING_SAFE → ESTOP_LATCHED` 状态机与 2,048 拍零堆分配 **IEEE 802.3 CRC32 二进制黑匣子**（故障边沿自动冻结落盘 + Python 解码器）；基于 `-DENABLE_ROS2=ON` 提供无锁隔离 DDS 抖动的 ROS 2 Jazzy 桥接节点。
-> - **量化成果（R）**：在 VMware Ubuntu 24.04.5 纯 CPU 下实现 **500 Hz 环路 P99 唤醒抖动低于 `0.5 ms`**、Mixed-INT8 P50 推理 **`0.4 ms`** 级、稳态追踪 **RMSE 低于 `0.015 rad`**；100% 通过 CAN 断联 80 ms、策略卡顿 260 ms 与 17.5 N·m 碰撞三类故障注入压测、CRC32 黑匣子取证与 **ASan/UBSan 零泄漏审计**。
+>   1. **物理仿真与位域总线**：构建 6-DOF MJCF 模型与 1 kHz 双后端 `mujoco_can_plant`（`MuJoCo 4.2.0` C SDK `mj_step` / 同源解析重力动力学无缝回退），手写逐位精确的 MIT 8 字节 SocketCAN 驱动（`0x101..0x106` / `0x201..0x206`）与内核态 `CAN_RAW_FILTER`；
+>   2. **零依赖运控与动力学交叉校验**：独立实现 6-DOF 几何 FK、几何雅可比、DLS 抗奇异 IK（零 Eigen/零堆分配）与虚功法重力前馈补偿 $\tau_g(q)$，编写 `verify_gravity_pinocchio.py`（兼容 `Pinocchio v4.0–v4.2` 并内置纯 NumPy RNE 回退）验证水平伸展峰值 `-8.282 N·m`；
+>   3. **混合精度量化、零分配 ORT 与真实模型适配**：复现并修复连续动作头 `action_head` 在全量 INT8 QDQ 下的掉点（Mixed-Precision 相对 FP32 误差降低 **5×+**）；通过预绑定 ORT C++17 引擎、Wait-Free `TripleBuffer<T>`、SPSC `ActionChunkRing` 与 **延迟补偿 Cubic Hermite `TemporalEnsembler`** 实现 20 Hz→500 Hz $C^1$ 平滑升频；提供 `tools/lerobot_smolvla_bridge.py` 对齐 `[H=16, D=6]` + `obs_ts_ns` 接口契约；
+>   4. **6 状态主动阻尼 FSM、黑匣子与任务级验收**：实现 `INIT → CALIBRATING → READY → ACTIVE → DAMPING_SAFE → ESTOP_LATCHED` 状态机、2,048 拍零堆分配 **IEEE 802.3 CRC32 二进制黑匣子**（故障边沿自动冻结落盘 + Python 解码器）、`settled_within_20mm` / `hold_time_ms` / `settling_time_ms` 任务级收敛统计，以及隔离 DDS 抖动的 ROS 2 Jazzy 桥接节点（`-DENABLE_ROS2=ON`）。
+> - **量化成果（R）**：在 VMware Ubuntu 24.04.5 纯 CPU 下完成 **500 Hz 闭环验证（P99 唤醒抖动低于 `0.5 ms`、代理策略 Mixed-INT8 P50 推理 `~0.4 ms`、稳态追踪 RMSE `< 0.015 rad`）**；100% 通过 CAN 断联 80 ms、策略卡顿 260 ms 与 17.5 N·m 碰撞三类故障注入压测、CRC32 黑匣子取证与 **ASan/UBSan 零泄漏审计**（注：所有指标均基于 Virtual-HIL 仿真环境，不冒充实机或 7B VLM 本地性能）。
+
+::: tip 可选进阶：在简历中如何应答“为什么不直接上 `ros2_control`？”
+可诚实回答：本项目为了把 `500 Hz` RT 控制环与 `DDS` 序列化彻底解耦并保持零 ROS 2 默认依赖，先用 `IRobotBus` 抽象 + 独立 `ros2_vla_bridge` 实现隔离验证；若进入多控制器/MoveIt 2 实机集成阶段，可直接将 `SocketCanBus` 封装进 `hardware_interface::SystemInterface` 插件接入 `ros2_control`（见 [教程 03](/embodied/tutorials/03-ros2-control-and-hardware-abstraction)）。
+:::
 
 恭喜完成 **`EmbodiedCtrl-VLA Pro`** 全部 5 个实战步骤！建议回看 **[旗舰项目总览](/embodied/project/)** 串联双域架构图与 15 章教程映射表，并在本机跑通 4 组黑匣子取证后沉淀为自己的代表作仓库。

@@ -1,13 +1,14 @@
 ---
 title: Step 3：C++17 FK / DLS 抗奇异逆运动学、重力前馈补偿与零分配 VLA 推理核
-description: 100% 完整零依赖 C++17 源码：6-DOF 几何正运动学 (FK)、几何雅可比、DLS 阻尼最小二乘抗奇异 IK 与虚功法连杆重力前馈补偿 (kinematics_ik.hpp / .cpp)，以及预绑定零堆分配 ONNX Runtime C++17 VLA 策略推理引擎 (vla_policy.hpp / .cpp)。
+description: 100% 完整零依赖 C++17 源码：6-DOF 几何正运动学 (FK)、几何雅可比、DLS 阻尼最小二乘抗奇异 IK 与虚功法连杆重力前馈补偿 (kinematics_ik.hpp / .cpp)，Pinocchio v4.0-v4.2 / 纯 NumPy RNE 重力交叉校验脚本 (verify_gravity_pinocchio.py)，以及预绑定零堆分配 ONNX Runtime C++17 策略推理引擎 (vla_policy.hpp / .cpp)。
 ---
 
 # Step 3：C++17 FK / DLS 抗奇异逆运动学、重力前馈补偿与零分配 VLA 推理核
 
-> **本步目标**：把经典机器人学与端侧 AI 推理核合二为一，交付 **4 个零省略、零第三方矩阵库依赖的 C++17 文件**：
+> **本步目标**：把经典机器人学、刚体动力学交叉验证与端侧 AI 推理核合二为一，交付 **5 个零省略文件**：
 > 1. `include/kinematics_ik.hpp` + `src/kinematics_ik.cpp`：与 Step 2 `models/arm_6dof.xml` 参数 100% 同源的 **6-DOF 几何 FK、几何雅可比、DLS（阻尼最小二乘）抗奇异位置/位姿 IK、连杆重力前馈力矩 $\tau_g(q)$** 以及启动数值自检函数；
-> 2. `include/vla_policy.hpp` + `src/vla_policy.cpp`：基于 **ONNX Runtime C++17 API** 的 RAII 策略推理引擎，启动期验证张量契约并预热，热路径通过预分配 `input_buf_` / `output_buf_` 实现**零 `malloc` 前向推理**与 `NaN/Inf` 越界拦截。
+> 2. `tools/verify_gravity_pinocchio.py`：用 **`Pinocchio`（兼容 `v4.0–v4.2`，内置纯 NumPy 递归牛顿-欧拉 RNE 回退）** 交叉核验 `gravity_torque(q)` 在水平伸展姿态下的峰值 **`-8.282 N·m`（`j2`）** 以及随机姿态全工作空间精度；
+> 3. `include/vla_policy.hpp` + `src/vla_policy.cpp`：基于 **ONNX Runtime C++17 API** 的 RAII 策略推理引擎（默认加载 Step 1 的轻量级 Action-Chunking 代理策略，或任何符合 `obs [1, 24]` → `action_chunk [1, 16, 6]` 契约的模型），热路径通过预分配 `input_buf_` / `output_buf_` 实现**零 `malloc` 前向推理**与 `NaN/Inf` 越界拦截。
 
 ---
 
@@ -574,7 +575,257 @@ bool self_test_kinematics(std::string* err_msg) {
 
 ---
 
-## 3. 完整源码：零堆分配 VLA 推理核 `include/vla_policy.hpp` 与 `src/vla_policy.cpp`
+## 3. 完整源码：`tools/verify_gravity_pinocchio.py`（`Pinocchio v4.0–v4.2` / 纯 NumPy RNE 交叉校验）
+
+手写 C++ 动力学最怕符号反了或某段质心偏置漏加。以下脚本同时支持：
+- **Pinocchio 后端（`v4.0–v4.2` 感知）**：加载 `models/arm_6dof.xml` 并调用 `computeGeneralizedGravity(model, data, q)`（注意 `Pinocchio 4.x` 中 `BiasZeroTpl` 已演进为 `MotionZeroTpl`，且固定基座 MJCF 模型**不再含隐式 `root_joint`**，直接满足 `nq == 6, nv == 6`）；
+- **纯 NumPy 递归牛顿-欧拉（RNE）回退后端**：当本地 conda 环境未安装 `pinocchio` 时自动启用精确 RNE 递推参考实现，依然可零依赖完成全工作空间精度核验与 `-8.282 N·m` 水平峰值确认。
+
+请创建 `embodied-ctrl-vla-pro/tools/verify_gravity_pinocchio.py`：
+
+```python
+#!/usr/bin/env python3
+"""
+EmbodiedCtrl-VLA Pro — Step 3:
+Cross-check src/kinematics_ik.cpp's analytical gravity_torque(q) against:
+  1) Pinocchio (v4.0-v4.2 aware: BiasZeroTpl -> MotionZeroTpl, no implicit root_joint)
+  2) Pure-NumPy Recursive Newton-Euler (RNE) exact reference fallback.
+
+Expected horizontal peak at q = [0, +pi/2, 0, 0, 0, 0]: tau_g[j2] = -8.282 N*m.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+GRAVITY_Z = -9.81
+BASE_Z = 0.12
+
+# Mirrors kLinks in src/kinematics_ik.cpp and bodies in models/arm_6dof.xml 1:1
+# Tuple: (parent_offset_xyz, axis_type [1=+Y, 2=+Z], com_local_xyz, mass_kg)
+LINKS: tuple[tuple[np.ndarray, int, np.ndarray, float], ...] = (
+    (np.array([0.0, 0.0, BASE_Z], dtype=np.float64), 2, np.array([0.0, 0.0, 0.040], dtype=np.float64), 0.90),
+    (np.array([0.0, 0.0, 0.08], dtype=np.float64), 1, np.array([0.0, 0.0, 0.140], dtype=np.float64), 0.95),
+    (np.array([0.0, 0.0, 0.28], dtype=np.float64), 1, np.array([0.0, 0.0, 0.120], dtype=np.float64), 0.65),
+    (np.array([0.0, 0.0, 0.24], dtype=np.float64), 2, np.array([0.0, 0.0, 0.045], dtype=np.float64), 0.32),
+    (np.array([0.0, 0.0, 0.09], dtype=np.float64), 1, np.array([0.0, 0.0, 0.040], dtype=np.float64), 0.24),
+    (np.array([0.0, 0.0, 0.08], dtype=np.float64), 2, np.array([0.0, 0.0, 0.025], dtype=np.float64), 0.16),
+)
+
+Q_MIN = np.array([-2.6, -2.2, -2.5, -2.8, -2.4, -3.0], dtype=np.float64)
+Q_MAX = np.array([2.6, 2.2, 2.5, 2.8, 2.4, 3.0], dtype=np.float64)
+
+
+def rot_y(angle: float) -> np.ndarray:
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]], dtype=np.float64)
+
+
+def rot_z(angle: float) -> np.ndarray:
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+
+
+def eval_chain(q: np.ndarray) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
+    """Forward kinematics returning world-frame joint origins, joint axes, and link CoMs."""
+    p_cur = np.zeros(3, dtype=np.float64)
+    r_cur = np.eye(3, dtype=np.float64)
+    joint_pos: list[np.ndarray] = []
+    joint_axis: list[np.ndarray] = []
+    link_com: list[np.ndarray] = []
+
+    for j, (parent_offset, axis_type, com_local, _mass) in enumerate(LINKS):
+        p_cur = p_cur + r_cur @ parent_offset
+        joint_pos.append(p_cur.copy())
+        r_local = rot_y(float(q[j])) if axis_type == 1 else rot_z(float(q[j]))
+        r_cur = r_cur @ r_local
+        joint_axis.append(r_cur[:, axis_type].copy())
+        link_com.append(p_cur + r_cur @ com_local)
+
+    return joint_pos, joint_axis, link_com
+
+
+def analytical_gravity_torque(q: np.ndarray) -> np.ndarray:
+    """Exact NumPy mirror of embodied::kinematics::gravity_torque(q) in src/kinematics_ik.cpp."""
+    joint_pos, joint_axis, link_com = eval_chain(q)
+    g_vec = np.array([0.0, 0.0, GRAVITY_Z], dtype=np.float64)
+    tau = np.zeros(len(LINKS), dtype=np.float64)
+    for j in range(len(LINKS)):
+        torque_by_gravity = np.zeros(3, dtype=np.float64)
+        for i in range(j, len(LINKS)):
+            mass_i = LINKS[i][3]
+            r = link_com[i] - joint_pos[j]
+            torque_by_gravity += np.cross(r, mass_i * g_vec)
+        tau[j] = -float(np.dot(joint_axis[j], torque_by_gravity))
+    return tau
+
+
+def rne_gravity_torque_numpy(q: np.ndarray) -> np.ndarray:
+    """
+    Pure-NumPy Recursive Newton-Euler (RNE) generalized gravity torque reference.
+
+    With dq = 0, ddq = 0, imposing upward base acceleration a_0 = [0, 0, +9.81] m/s^2
+    reproduces gravitational loading exactly during the backward wrench recursion.
+    """
+    joint_pos, joint_axis, link_com = eval_chain(q)
+    n = len(LINKS)
+    a_base = np.array([0.0, 0.0, -GRAVITY_Z], dtype=np.float64)
+
+    f_next = np.zeros(3, dtype=np.float64)
+    n_next = np.zeros(3, dtype=np.float64)
+    p_next = np.zeros(3, dtype=np.float64)
+    tau = np.zeros(n, dtype=np.float64)
+
+    for i in range(n - 1, -1, -1):
+        mass_i = LINKS[i][3]
+        f_body = mass_i * a_base
+        f_i = f_body + f_next
+        r_com = link_com[i] - joint_pos[i]
+        n_i = np.cross(r_com, f_body) + n_next
+        if i < n - 1:
+            r_child = p_next - joint_pos[i]
+            n_i = n_i + np.cross(r_child, f_next)
+        tau[i] = float(np.dot(joint_axis[i], n_i))
+        f_next = f_i
+        n_next = n_i
+        p_next = joint_pos[i]
+
+    return tau
+
+
+def try_load_pinocchio(mjcf_path: Path) -> tuple[Any, Any, Any, str] | None:
+    try:
+        import pinocchio as pin  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    version = getattr(pin, "__version__", "unknown")
+    if not mjcf_path.exists():
+        print(f"[Pinocchio] WARNING: MJCF not found at {mjcf_path}; falling back.", file=sys.stderr)
+        return None
+
+    # Pinocchio v4.0-v4.2 notes:
+    #   - C++ BiasZeroTpl was renamed to MotionZeroTpl.
+    #   - Fixed-base MJCF models are built directly with NO implicit root_joint.
+    if hasattr(pin, "buildModelFromMJCF"):
+        model = pin.buildModelFromMJCF(str(mjcf_path))
+    else:
+        print(f"[Pinocchio] WARNING: buildModelFromMJCF unavailable in pinocchio {version}.", file=sys.stderr)
+        return None
+
+    if model.nq != len(LINKS) or model.nv != len(LINKS):
+        print(
+            f"[Pinocchio] WARNING: Expected fixed-base nq=nv={len(LINKS)} (no implicit root_joint), "
+            f"got nq={model.nq}, nv={model.nv}.",
+            file=sys.stderr,
+        )
+        return None
+
+    data = model.createData()
+    return pin, model, data, str(version)
+
+
+def pinocchio_gravity_torque(pin: Any, model: Any, data: Any, q: np.ndarray) -> np.ndarray:
+    """
+    Pinocchio returns generalized gravity g(q) with the exact motor-hold torque sign
+    matching tau_hold = -J_g^T * m * g in static equilibrium (v = 0, a = 0).
+    """
+    return np.asarray(pin.computeGeneralizedGravity(model, data, q.astype(np.float64)), dtype=np.float64)
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(
+        description="Validate analytical gravity_torque(q) against Pinocchio v4.x or pure-NumPy RNE."
+    )
+    parser.add_argument("--backend", choices=("auto", "pinocchio", "numpy-rne"), default="auto")
+    parser.add_argument("--mjcf", type=Path, default=root / "models" / "arm_6dof.xml")
+    parser.add_argument("--random-samples", type=int, default=200)
+    parser.add_argument("--tol", type=float, default=1e-5)
+    parser.add_argument("--seed", type=int, default=2026)
+    args = parser.parse_args()
+
+    pin_bundle = None
+    if args.backend in ("auto", "pinocchio"):
+        pin_bundle = try_load_pinocchio(args.mjcf)
+        if args.backend == "pinocchio" and pin_bundle is None:
+            print(
+                "[ERROR] Pinocchio requested but unavailable (or MJCF mismatch). "
+                "Install Pinocchio v4.0-v4.2 or rerun with --backend numpy-rne.",
+                file=sys.stderr,
+            )
+            return 2
+
+    if pin_bundle is not None:
+        pin, model, data, pin_ver = pin_bundle
+        ref_name = f"Pinocchio {pin_ver} (MJCF, no implicit root_joint)"
+        print(f"[Backend] Using {ref_name} | v4.x note: BiasZeroTpl -> MotionZeroTpl")
+        ref_fn = lambda q_vec: pinocchio_gravity_torque(pin, model, data, q_vec)
+    else:
+        ref_name = "Pure-NumPy RNE (Pinocchio fallback)"
+        if args.backend == "auto":
+            print("[Backend] Pinocchio not installed -> using exact Pure-NumPy RNE fallback.")
+        else:
+            print("[Backend] Using exact Pure-NumPy RNE reference.")
+        ref_fn = rne_gravity_torque_numpy
+
+    named_poses = [
+        ("zero_pose", np.zeros(6, dtype=np.float64)),
+        ("horiz_j2_pi_2", np.array([0.0, np.pi / 2.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)),
+        ("arbitrary_pose", np.array([0.45, -0.55, 0.85, -0.35, 0.65, -0.25], dtype=np.float64)),
+    ]
+
+    max_err = 0.0
+    print("\n================ Gravity Torque Cross-Check ================")
+    for label, q_vec in named_poses:
+        tau_ana = analytical_gravity_torque(q_vec)
+        tau_ref = ref_fn(q_vec)
+        err = float(np.max(np.abs(tau_ana - tau_ref)))
+        max_err = max(max_err, err)
+        print(
+            f"[{label:<14}] ana={np.round(tau_ana, 4).tolist()} | "
+            f"ref={np.round(tau_ref, 4).tolist()} | max_abs_err={err:.3e} N*m"
+        )
+        if label == "horiz_j2_pi_2":
+            peak_j2 = float(tau_ana[1])
+            print(f"                 -> horizontal peak at j2 = {peak_j2:.6f} N*m (expected ~ -8.282 N*m)")
+            if abs(peak_j2 - (-8.281602)) > 1e-3:
+                print("[FAIL] Horizontal peak mismatch!", file=sys.stderr)
+                return 1
+
+    rng = np.random.default_rng(args.seed)
+    for _ in range(args.random_samples):
+        q_rand = rng.uniform(Q_MIN, Q_MAX)
+        err = float(np.max(np.abs(analytical_gravity_torque(q_rand) - ref_fn(q_rand))))
+        if err > max_err:
+            max_err = err
+
+    print(
+        f"\n[Sweep] {args.random_samples} random poses vs {ref_name}: "
+        f"global_max_abs_err = {max_err:.3e} N*m (tol={args.tol:.1e})"
+    )
+    if max_err > args.tol:
+        print("[FAIL] Cross-check exceeded tolerance!", file=sys.stderr)
+        return 1
+
+    print("[PASS] Analytical gravity_torque(q) matches reference within tolerance.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+---
+
+## 4. 完整源码：零堆分配 VLA 推理核 `include/vla_policy.hpp` 与 `src/vla_policy.cpp`
+
+> **诚实定位说明**：本 C++17 引擎在默认纯 CPU VMware 验收中加载的是 Step 1 导出的轻量级 Action-Chunking 代理策略（`VlaActionChunkPolicy`，~336K 参数），**并非本地 7B VLM**；热路径复用静态 `input_buf_` / `output_buf_` 与 7 参数 `Ort::Session::Run` 重载做到推理零 `malloc`。如需接入真实 `<0.5B` `SmolVLA` 或远程 `π0.5` 服务，请使用 Step 1 的 `tools/lerobot_smolvla_bridge.py` 适配契约。
 
 `VlaPolicy` 在 `load()` 阶段完成 ONNX 模型加载、静态形状契约核验（`obs [1, 24]` → `action_chunk [1, 16, 6]`）与 3 次热身推理；在 `infer()` 热路径中直接复用成员变量 `input_buf_` / `output_buf_` 调用 **7 参数预分配 `Ort::Session::Run` 重载**，彻底做到推理零 `malloc`。
 
@@ -769,6 +1020,12 @@ bool VlaPolicy::infer(const JointState& state,
 
 ---
 
-## 4. 本步完成核验
+## 5. 本步完成核验
 
-至此，运动学/动力学与 AI 策略推理两大核心计算核已全部落地，并且内置启动自检（有限差分雅可比、水平伸展重力矩、DLS-IK 收敛与奇异点安全、ORT 预热与 `NaN` 拦截）。接下来进入 **[Step 4：无锁双缓冲、时间集成、6 状态主动阻尼 FSM 与 CRC32 黑匣子飞行记录仪 →](/embodied/project/step4-chunk-buffer-safety-and-blackbox)**。
+至此，运动学/动力学交叉校验脚本与零分配 AI 策略推理核已全部落地，请在本机快速核验重力矩参考一致性：
+
+```bash
+python3 tools/verify_gravity_pinocchio.py --backend auto --random-samples 200
+```
+
+确认输出 `horizontal peak at j2 = -8.281602 N*m` 与 `[PASS]` 后，进入 **[Step 4：无锁双缓冲、时间集成、6 状态主动阻尼 FSM 与 CRC32 黑匣子飞行记录仪 →](/embodied/project/step4-chunk-buffer-safety-and-blackbox)**。
