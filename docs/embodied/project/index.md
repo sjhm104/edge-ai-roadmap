@@ -5,7 +5,11 @@ description: 面向机器人与具身智能工程师的纯 CPU 全源码旗舰�
 
 # 旗舰项目：`EmbodiedCtrl-VLA Pro` 全栈具身实时控制与 VLA 部署引擎
 
-> **项目一句话定位**：一座横跨 **端侧 AI 量化部署**、**经典机器人运动学/动力学** 与 **工业级硬实时控制工程** 的全栈 C++17 旗舰闭环——在 **纯 CPU 的 VMware Ubuntu 24.04.5 LTS（Noble，GCC 13，CMake 3.28，Miniconda Python 3.10）** 上，零物理机械臂、零独立 GPU，完整构建「**20 Hz 异步 VLA Action Chunking 混合精度推理 + 零依赖 6-DOF FK / DLS 抗奇异 IK / 重力前馈补偿 + Wait-Free 三缓冲与 Cubic Hermite 上采样时序融合 + 500 Hz `CLOCK_MONOTONIC` 实时控制环 + MIT 8 字节 SocketCAN（`vcan0`）驱动 + 1 kHz 真实 MuJoCo 6-DOF 物理仿真本体（带解析动力学无缝回退）+ 6 状态主动阻尼安全 FSM + 零堆分配 CRC32 黑匣子飞行记录仪 + 可选 ROS 2 Jazzy 隔离桥接**」的 **22 文件零省略、100% 可编译验收** 工业闭环系统。
+> **项目一句话定位**：一座横跨 **端侧 AI 量化部署**、**经典机器人运动学/动力学** 与 **工业级硬实时控制工程** 的全栈 C++17 旗舰闭环——在 **纯 CPU 的 VMware Ubuntu 24.04.5 LTS（Noble，GCC 13，CMake 3.28，Miniconda Python 3.10）** 上，零物理机械臂、零独立 GPU，完整构建「**20 Hz 异步轻量级 Action-Chunking 代理策略混合精度推理（附真实 `LeRobot`/`SmolVLA` 标准适配器） + 零依赖 6-DOF FK / DLS 抗奇异 IK / 重力前馈补偿（附 `Pinocchio v4.x` 与纯 NumPy RNE 交叉校验） + Wait-Free 三缓冲与 Cubic Hermite 上采样时序融合 + 500 Hz `CLOCK_MONOTONIC` 实时控制环 + MIT 8 字节 SocketCAN（`vcan0`）驱动 + 1 kHz 真实 `MuJoCo 4.2.0` 6-DOF 物理仿真本体（带解析动力学无缝回退）+ 6 状态主动阻尼安全 FSM + 零堆分配 CRC32 黑匣子飞行记录仪 + 可选 ROS 2 Jazzy 隔离桥接**」的 **24 文件零省略、100% 可编译验收** 工业闭环系统。
+
+::: tip 诚实工程边界说明：为什么本地跑的是轻量级代理策略，而不是 7B VLM？
+`VlaActionChunkPolicy`（`obs [1,24]` → `action_chunk [1,16,6]`，约 `336K` 参数）是一套**刻意设计的轻量级 Action-Chunking 代理策略（surrogate policy）**，**并非在 8 GB 纯 CPU 虚拟机上硬跑 7B 视觉语言大模型**。这样设计是为了在纯 CPU 环境下**确定性地验证**真实具身系统里最容易出事故的工程链路：**ONNX 连续动作头混合精度量化、Wait-Free `TripleBuffer`、Cubic Hermite `TemporalEnsembler`、500 Hz SocketCAN 闭环与 6 态主动阻尼安全 FSM**。同时，项目在 `tools/lerobot_smolvla_bridge.py` 中提供了完全遵循同一 `[H=16, D=6]` + `obs_ts_ns` 契约的适配层，可直接对接 Hugging Face `LeRobot` / `SmolVLA`（`<0.5B`）或远程 `π0.5` 推理服务。
+:::
 
 ---
 
@@ -27,8 +31,8 @@ description: 面向机器人与具身智能工程师的纯 CPU 全源码旗舰�
 <div class="apple-arch-flow">
   <div class="apple-arch-step">
     <div class="step-tag">OFFLINE · STEP 1</div>
-    <div class="step-title">Action Chunk 导出与混合量化</div>
-    <div class="step-desc">PyTorch 兼容 <code>dynamo=False</code> 训练 6-DOF <code>H=16</code> 策略并静态导出 ONNX（<code>opset=13</code> + <code>onnxsim</code>）；定量诊断 INT8 动作头掉点，保护 <code>action_head</code> 并幂等拉起 <code>vcan0</code>。</div>
+    <div class="step-title">代理策略量化与 SmolVLA 适配</div>
+    <div class="step-desc">PyTorch <code>dynamo=False</code> 训练轻量 <code>H=16</code> 代理策略并导出 ONNX（<code>opset=13</code> + <code>onnxsim</code>）；定量修复 INT8 动作头掉点，提供 <code>LeRobot/SmolVLA</code> <code>[16,6]</code> 适配器并拉起 <code>vcan0</code>。</div>
   </div>
   <div class="apple-arch-step">
     <div class="step-tag">BUS &amp; PLANT · STEP 2</div>
@@ -37,8 +41,8 @@ description: 面向机器人与具身智能工程师的纯 CPU 全源码旗舰�
   </div>
   <div class="apple-arch-step">
     <div class="step-tag">KINE &amp; AI · STEP 3</div>
-    <div class="step-title">FK / DLS-IK / 重力补偿与 ORT</div>
-    <div class="step-desc">零依赖 6-DOF 几何 FK、雅可比、DLS 抗奇异 IK 与连杆重力前馈 $\tau_g(q)$；预绑定零 <code>malloc</code> ONNX Runtime C++17 策略引擎与 <code>NaN/Inf</code> 输出拦截。</div>
+    <div class="step-title">FK / DLS-IK / 重力校验与 ORT</div>
+    <div class="step-desc">零依赖 6-DOF 几何 FK、雅可比、DLS 抗奇异 IK 与重力前馈 $\tau_g(q)$（附 <code>Pinocchio v4.x</code> / NumPy RNE 交叉校验）；预绑定零 <code>malloc</code> ORT 引擎与 <code>NaN/Inf</code> 拦截。</div>
   </div>
   <div class="apple-arch-step">
     <div class="step-tag">FUSION &amp; SAFE · STEP 4</div>
@@ -63,7 +67,8 @@ description: 面向机器人与具身智能工程师的纯 CPU 全源码旗舰�
   │  Thread 1: VLA Policy Thread (20 Hz / 50 ms)                            │
   │  1. consume(JointState) from Wait-Free TripleBuffer                     │
   │  2. 组装 24 维观测 obs [1, 24]: [q(6), dq(6), q_goal(6), tanh(q_goal-q)] │
-  │  3. ORT C++17 (Mixed-INT8, 零堆分配) -> action_chunk [1, 16, 6]          │
+  │  3. ORT C++17 (Mixed-INT8 代理策略, 零堆分配) -> action_chunk [1, 16, 6]  │
+  │     (可选: tools/lerobot_smolvla_bridge.py 对接 SmolVLA <0.5B / π0.5)   │
   │  4. 写入 obs_ts_ns + q_obs 锚点 -> ActionChunkRing::try_push()           │
   └──────────────────────────┬───────────────────────────────▲──────────────┘
                              │ Lock-Free SPSC                │ Wait-Free
@@ -97,9 +102,9 @@ description: 面向机器人与具身智能工程师的纯 CPU 全源码旗舰�
 
 ---
 
-## 3. 完整 22 文件工程目录树
+## 3. 完整 24 文件工程目录树
 
-后续 5 个 Step 将交付以下**全部 22 个零省略源码文件**（所有 `#include`、命名空间 `embodied`、结构体签名、张量契约 `obs [1,24]` → `action_chunk [1,16,6]` 与 CAN ID `0x101..0x106` / `0x201..0x206` 已全链路严格对齐）：
+后续 5 个 Step 将交付以下**全部 24 个零省略源码文件**（所有 `#include`、命名空间 `embodied`、结构体签名、张量契约 `obs [1,24]` → `action_chunk [1,16,6]` 与 CAN ID `0x101..0x106` / `0x201..0x206` 已全链路严格对齐）：
 
 ```text
 embodied-ctrl-vla-pro/
@@ -107,9 +112,11 @@ embodied-ctrl-vla-pro/
 ├── models/
 │   └── arm_6dof.xml                 # Step 2 · 6-DOF 轻量协作臂 MJCF 模型（与 C++ FK/IK/重力模型参数 100% 一致）
 ├── tools/
-│   ├── train_and_export_vla.py      # Step 1 · 纯 CPU 训练 6-DOF H=16 策略并静态导出 ONNX (dynamo=False + onnxsim)
+│   ├── train_and_export_vla.py      # Step 1 · 纯 CPU 训练轻量 6-DOF H=16 代理策略并导出 ONNX (dynamo=False + onnxsim)
 │   ├── verify_quant_policy.py       # Step 1 · 全量 INT8 vs 保护 action_head 混合精度对比诊断脚本
+│   ├── lerobot_smolvla_bridge.py    # Step 1 · 真实 LeRobot/SmolVLA (<0.5B) / 远程 π0.5 适配层（mock | smolvla）
 │   ├── setup_vcan.sh                # Step 1 · Ubuntu 24.04.5 幂等加载 vcan 内核模块并启动 vcan0
+│   ├── verify_gravity_pinocchio.py  # Step 3 · 解析 gravity_torque(q) vs Pinocchio v4.x / 纯 NumPy RNE 交叉校验
 │   └── decode_blackbox.py           # Step 4 · IEEE 802.3 CRC32 校验与黑匣子故障波形解码/CSV 导出工具
 ├── include/
 │   ├── robot_types.hpp              # Step 2 · 全局常量、CLOCK_MONOTONIC、6 态 SafetyState、Chunk/遥测结构
@@ -143,7 +150,7 @@ embodied-ctrl-vla-pro/
 | [02 · SocketCAN / EtherCAT 与 1kHz 硬实时环](/embodied/tutorials/02-socketcan-ethercat-rt-loop) | `PF_CAN` + `CAN_RAW_FILTER`、MIT 8B 位域、`clock_nanosleep(TIMER_ABSTIME)`、`SCHED_FIFO/mlockall` | `include/mit_protocol.hpp`, `src/socketcan_bus.cpp`, `src/main_controller.cpp` |
 | [03 · ros2_control 与硬件抽象](/embodied/tutorials/03-ros2-control-and-hardware-abstraction) | 硬件无关总线接口 `IRobotBus`，支持 `vcan0` / 实机 `can0` 无缝切换 | `include/robot_bus.hpp` |
 | [04 · SE(3) 运动学、TF2 与 IK](/embodied/tutorials/04-se3-kinematics-tf2-and-ik) | 6-DOF 链式几何 FK、几何雅可比、DLS 阻尼最小二乘抗奇异 IK | `include/kinematics_ik.hpp`, `src/kinematics_ik.cpp` |
-| [05 · 刚体动力学与 Pinocchio](/embodied/tutorials/05-rigid-body-dynamics-and-pinocchio) | 基于虚功原理的 6 轴连杆重力前馈补偿 $\tau_g(q)$ 与惯量参数对齐 | `src/kinematics_ik.cpp`, `src/main_controller.cpp` |
+| [05 · 刚体动力学与 Pinocchio](/embodied/tutorials/05-rigid-body-dynamics-and-pinocchio) | 基于虚功原理的 6 轴连杆重力前馈补偿 $\tau_g(q)$ 与 `Pinocchio v4.x` / RNE 交叉校验 | `src/kinematics_ik.cpp`, `tools/verify_gravity_pinocchio.py`, `src/main_controller.cpp` |
 | [06 · 阻抗控制、MPC 与 WBC](/embodied/tutorials/06-impedance-mpc-and-wbc) | MIT 关节级 PD 阻抗控制律 $\tau = K_p(p_{\text{des}}-q) + K_d(v_{\text{des}}-\dot{q}) + \tau_{\text{ff}}$ 与纯阻尼卸荷 | `src/mujoco_can_plant.cpp`, `src/safety_fsm.cpp` |
 | [07 · 传感器同步与状态估计](/embodied/tutorials/07-sensor-sync-and-state-estimation) | `CLOCK_MONOTONIC` 统一时钟纪元、观测锚点 `obs_ts_ns` 时间戳对齐 | `include/robot_types.hpp`, `include/action_chunk_buffer.hpp` |
 | [08 · LiDAR / 视觉 SLAM 工程](/embodied/tutorials/08-lidar-visual-slam-engineering) | 感知结果作为异步慢频观测进入闭环（与 `TripleBuffer` 隔离模式同构） | `include/action_chunk_buffer.hpp` |
@@ -151,7 +158,7 @@ embodied-ctrl-vla-pro/
 | [10 · MuJoCo 纯 CPU 物理仿真](/embodied/tutorials/10-mujoco-cpu-physics-simulation) | 6-DOF MJCF 建模、`mj_loadXML` / `mj_step` 1 kHz 物理步进与双后端回退 | `models/arm_6dof.xml`, `src/mujoco_can_plant.cpp` |
 | [11 · RL 运动控制与 Sim2Real](/embodied/tutorials/11-rl-locomotion-and-sim2real) | 二阶动力学阻尼/摩擦/力矩限幅与外部扰动注入验证 Sim2Real 鲁棒性 | `src/mujoco_can_plant.cpp` |
 | [12 · 模仿学习 ACT 与 Diffusion](/embodied/tutorials/12-imitation-learning-act-diffusion) | `H=16` Action Chunking 建模与指数加权 Temporal Ensembling + Cubic Hermite 上采样 | `tools/train_and_export_vla.py`, `include/action_chunk_buffer.hpp` |
-| [13 · VLA 双系统架构](/embodied/tutorials/13-vla-dual-system-architecture) | 20 Hz 慢思考推理域 + 500 Hz 快反射实时域无锁双缓冲解耦 | `src/main_controller.cpp`, `include/action_chunk_buffer.hpp` |
+| [13 · VLA 双系统架构](/embodied/tutorials/13-vla-dual-system-architecture) | 20 Hz 慢思考推理域 + 500 Hz 快反射实时域无锁双缓冲解耦，以及 `LeRobot`/`SmolVLA` 标准适配契约 | `src/main_controller.cpp`, `include/action_chunk_buffer.hpp`, `tools/lerobot_smolvla_bridge.py` |
 | [14 · 端侧 VLA 推理优化](/embodied/tutorials/14-edge-vla-inference-optimization) | 静态 `opset=13` ONNX、INT8 vs Mixed-Precision 动作头保护、ORT 预绑定零 `malloc` | `tools/verify_quant_policy.py`, `src/vla_policy.cpp` |
 | [15 · 安全 FSM、故障注入与交付](/embodied/tutorials/15-safety-fsm-fault-injection-and-delivery) | 6 状态主动阻尼 FSM、三类故障注入、CRC32 黑匣子飞行记录仪与 Modern CMake 交付 | `src/safety_fsm.cpp`, `src/blackbox_recorder.cpp`, `tools/decode_blackbox.py`, `CMakeLists.txt` |
 
@@ -181,8 +188,8 @@ sudo apt install -y build-essential cmake ninja-build can-utils iproute2 \
 
 ::: info 可选依赖说明（零门槛起步，按需开启高阶特性）
 - **核心默认模式（零 ROS 2、零 MuJoCo 依赖也能完整跑通闭环）**：默认 `-DUSE_MUJOCO=OFF -DENABLE_ROS2=OFF` 即可编译出 `mujoco_can_plant`（自动回退到与 `kinematics_ik` 同源的解析 6-DOF 重力动力学）、`embodied_ctrl` 并完成全部 4 组故障注入与黑匣子 CRC32 验收；
-- **真实 MuJoCo C SDK 物理模式**：按 Step 2 / Step 5 解压 `mujoco-3.x.x-linux-x86_64.tar.gz` 至 `third_party/mujoco`，传入 `-DUSE_MUJOCO=ON -DMUJOCO_ROOT=...` 即可无缝切换为真实 `mj_step` 刚体物理求解；
-- **ROS 2 Jazzy Jalisco 桥接模式**：安装 `ros-jazzy-ros-base`（或 `ros-jazzy-desktop`）后 `source /opt/ros/jazzy/setup.bash` 并传入 `-DENABLE_ROS2=ON`，一键产出隔离 DDS 抖动的 `ros2_vla_bridge`。
+- **真实 MuJoCo C SDK 物理模式**：按 Step 2 / Step 5 解压 **`mujoco-4.2.0-linux-x86_64.tar.gz`**（2026-12-16 发布；含 `4.0.0` MuJoCo Studio、`4.1.0` 可移植 SIMD 约 1.4× CPU 加速与 `4.2.0` `mjENBL_PRIMALNOSLIP`，标准 C API `mj_loadXML` / `mj_step` 保持兼容）至 `third_party/mujoco`，传入 `-DUSE_MUJOCO=ON -DMUJOCO_ROOT=...` 即可无缝切换为真实 `mj_step` 刚体物理求解；
+- **ROS 2 Jazzy Jalisco 桥接模式**：安装 `ros-jazzy-ros-base`（或 `ros-jazzy-desktop`）后 `source /opt/ros/jazzy/setup.bash` 并传入 `-DENABLE_ROS2=ON`，一键产出隔离 DDS 抖动的 `ros2_vla_bridge`（生态注记：`ROS 2 Lyrical Luth` 已于 2026 年 5 月作为新一代 LTS 发布，本项目仍以 **Ubuntu 24.04.5 LTS + ROS 2 Jazzy Jalisco** 为唯一验收基线）。
 :::
 
 准备好环境后，立刻进入 **[Step 1：6-DOF 多模态 VLA Action Chunking 策略导出、量化诊断与 `vcan0` 初始化 →](/embodied/project/step1-vla-policy-and-quant)**。
