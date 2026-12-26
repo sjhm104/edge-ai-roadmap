@@ -8,7 +8,7 @@
 - **双分站与唯一旗舰项目**：
   - **分站一 `/edge-ai/`（端侧 AI 部署）**：24 章教程 + 唯一融合旗舰 **`EdgeLLM-Runtime Pro`**（以 **Qwen4 / `Qwen4-35B-A3B`** 为核心：`3:1 Gated DeltaNet + QSA`、256E Top-8 MoE、20.5B PLE `--lazy-mode auto` 懒加载、`--spec-type draft-mtp`，融合手写 C++17 AVX2/NEON `Q4_0/Q4_K` 微内核与 Arena、`libllama` 引擎、Thinking/GBNF 与 `0x68`/CRC16 工业网关）。
   - **分站二 `/embodied/`（机器人与具身智能）**：15 章精炼进阶教程 + 唯一全栈旗舰 **`EmbodiedCtrl-VLA Pro`**（`ROS 2 Jazzy`、MIT 8B `SocketCAN vcan0`、真实 `MuJoCo` 6-DOF C SDK 仿真、FK/DLS-IK/重力前馈补偿、混合精度 VLA、Wait-Free `TripleBuffer`、6 状态主动阻尼 FSM、CRC32 黑匣子）。
-- **实验环境**：**VMware Workstation + Ubuntu 24.04.5 LTS (Noble)**（CPU/AVX2 + `aarch64` 交叉编译，无独显直通）。机器人栈固定 **ROS 2 Jazzy Jalisco**（`/opt/ros/jazzy/setup.bash`）；Python 使用 Miniconda `edgeai`（Python 3.10，避开系统 Python 3.12 PEP 668）；旧版 `rknn-toolkit2` 缺 24.04 wheel 时用 Ubuntu 22.04 Docker；`CUDA`/`TensorRT` 引导在宿主机或云 GPU 执行；虚拟机压测优先看**相对加速比与趋势**。
+- **实验环境**：**VMware Workstation + Ubuntu 24.04.5 LTS (Noble)**（CPU/AVX2 + `aarch64` 交叉编译，无独显直通）。机器人栈固定 **ROS 2 Jazzy Jalisco**（`/opt/ros/jazzy/setup.bash`，支持至 2029-05；了解 2026-05 新 LTS `Lyrical Luth`/Ubuntu 26.04）；Python 使用 Miniconda `edgeai`（Python 3.10，避开系统 Python 3.12 PEP 668）；`rknn-toolkit2 v2.5.0+` / `rknn-llm v2.0.0+` 已原生支持 Ubuntu 24.04 + Python 3.12；`CUDA`/`TensorRT`（Jetson JetPack 7.2 / CUDA 13.2）引导在宿主机或云 GPU 执行；虚拟机压测优先看**相对加速比与趋势**。
 
 ## 何时查阅哪些文件（Context Pointers）
 
