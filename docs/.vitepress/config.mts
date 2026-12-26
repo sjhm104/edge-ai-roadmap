@@ -36,7 +36,7 @@ export default defineConfig({
           items: [
             { text: '分站主页', link: '/edge-ai/' },
             { text: '24 周路线与打卡清单', link: '/edge-ai/roadmap/' },
-            { text: '本科突围与 Q1–Q20 面试真题', link: '/edge-ai/roadmap/interview-guide' },
+            { text: '本科突围与 Q1–Q21 面试真题', link: '/edge-ai/roadmap/interview-guide' },
             { text: '权威开源资源库（65 项）', link: '/edge-ai/resources/' }
           ]
         },
@@ -121,7 +121,7 @@ export default defineConfig({
           items: [
             { text: '分站主页', link: '/embodied/' },
             { text: '15 周路线与打卡清单', link: '/embodied/roadmap/' },
-            { text: '机器人求职与 R1–R15 面试真题', link: '/embodied/roadmap/interview-guide' },
+            { text: '机器人求职与 R1–R16 面试真题', link: '/embodied/roadmap/interview-guide' },
             { text: '权威开源资源库（24 项）', link: '/embodied/resources/' }
           ]
         },
