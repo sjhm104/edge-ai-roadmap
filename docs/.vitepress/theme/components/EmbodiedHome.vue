@@ -139,7 +139,7 @@ const modules = [
             </div>
             <div class="bento-links">
               <a :href="withBase('/embodied/roadmap/')">打开 15 周打卡清单 →</a>
-              <a :href="withBase('/embodied/roadmap/interview-guide.html')">机器人求职与 R1–R15 真题 →</a>
+              <a :href="withBase('/embodied/roadmap/interview-guide.html')">机器人求职与 R1–R16 真题 →</a>
             </div>
           </div>
         </div>

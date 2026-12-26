@@ -155,7 +155,7 @@ const modules = [
             </div>
             <div class="bento-links">
               <a :href="withBase('/edge-ai/roadmap/')">打开 24 周打卡清单 →</a>
-              <a :href="withBase('/edge-ai/roadmap/interview-guide.html')">本科突围与 Q1–Q20 真题 →</a>
+              <a :href="withBase('/edge-ai/roadmap/interview-guide.html')">本科突围与 Q1–Q21 真题 →</a>
             </div>
           </div>
         </div>
