@@ -1,4 +1,4 @@
-# 机器人与具身智能 · 求职策略与高频面试真题（R1–R15）
+# 机器人与具身智能 · 求职策略与高频面试真题（R1–R16）
 
 在机器人与具身智能行业，**本科 + 电力通信/嵌入式 C++ 背景**不是短板，而是极其稀缺的“真能把板端和总线跑稳的工程师”画像。用 **[EmbodiedCtrl-VLA Pro](/embodied/project/)**（真实 `MuJoCo` 6-DOF + `MIT 8B SocketCAN` + `FK/DLS-IK/重力补偿` + 混合精度 VLA + 主动阻尼 FSM + CRC32 黑匣子 + `ROS 2 Jazzy`）正面击穿技术面。
 
@@ -19,10 +19,10 @@
 
 ## 二、 电力通信 → 机器人/具身简历改造模板
 
-> **`EmbodiedCtrl-VLA Pro`：双系统具身实时控制与 VLA 部署闭环引擎（Ubuntu 24.04.5 + ROS 2 Jazzy）**  
-> - **实时总线与物理仿真底座**：基于 Linux `SocketCAN (vcan0)` 实现 **MIT 8B** 力控协议位域编解码与硬件 ID 过滤；构建 **6-DOF `MuJoCo` C SDK 1 kHz 物理仿真被控体**（支持 CAN 断链与碰撞力矩尖峰故障注入）。  
-> - **运动学与策略推理**：纯 C++17 实现 **6-DOF FK / 阻尼最小二乘（DLS）抗奇异 IK / 重力前馈补偿**；针对 Action Chunking VLA 策略实施 **Action-Head 混合精度 INT8 保护** 并封装零堆分配 ONNX Runtime C++ 推理核。  
-> - **双域解耦与功能安全**：用 **Wait-Free `TripleBuffer` + `TemporalEnsembler`** 解耦 20 Hz 推理与 500 Hz `clock_nanosleep(TIMER_ABSTIME)` 伺服闭环；设计 6 状态**主动阻尼安全 FSM**（看门狗超时自动切 `Kp=0, Kd>0`）与零分配 **CRC32 黑匣子飞行记录仪**，并桥接 ROS 2 Jazzy。
+> **`EmbodiedCtrl-VLA Pro`：双系统具身实时控制与 Action Chunking 部署闭环（Ubuntu 24.04.5 + ROS 2 Jazzy）**  
+> - **实时总线与物理仿真底座**：基于 Linux `SocketCAN (vcan0)` 实现 **MIT 8B** 力控协议位域编解码与硬件 ID 过滤；构建 **6-DOF `MuJoCo` C SDK 1 kHz 物理仿真被控体**（含解析动力学回退、CAN 断链与碰撞力矩尖峰注入）。  
+> - **运动学与策略部署验证**：纯 C++17 实现 **6-DOF FK / 阻尼最小二乘（DLS）抗奇异 IK / 重力前馈补偿**（附 `Pinocchio v4` / RNE 交叉核验）；针对轻量 **Action Chunking 代理策略**（预留 `LeRobot/SmolVLA` 桥接协议）实施 **Action-Head 混合精度 INT8 保护** 并封装零堆分配 ONNX Runtime C++ 推理核。  
+> - **双域解耦与功能安全**：用 **Wait-Free `TripleBuffer` + `TemporalEnsembler`** 解耦 20 Hz 推理与 500 Hz `clock_nanosleep(TIMER_ABSTIME)` 伺服闭环；设计 6 状态**主动阻尼安全 FSM**（看门狗超时自动切 `Kp=0, Kd>0`）与零分配 **CRC32 黑匣子飞行记录仪**，统计达标收敛时间并桥接 ROS 2 Jazzy。
 
 ---
 
@@ -54,3 +54,4 @@
 | **R13** | **ACT、Diffusion Policy 和 Flow Matching 在端侧部署延迟上怎么权衡？** | ACT 一次前向直出 `Action Chunk` 延迟最低；Diffusion Policy 需 10–100 步迭代去噪（端侧必改 DDIM 减步）；Flow Matching 轨迹更直，通常 4–10 步 Euler 积分即可兼顾多峰表达与实时性。 |
 | **R14** | **端侧量化 VLA 模型时，为什么不能把整个网络盲目压成 INT8？** | **Action Head（连续回归头）**对数值量化误差极度敏感，微小舍入会被 500 Hz 积分/高 `Kp` 放大为高频抖动甚至震荡！工程最佳实践：**Vision/VLM 主干 INT8/INT4 + Action Head 保留 FP16/BF16 混合精度**，并配合 `CUDA Graph` 压平 Kernel Launch 尾延迟。 |
 | **R15** | **VLA 推理卡死或 CAN 丢帧时，安全 FSM 为何切主动阻尼而非直接断电？** | 悬空机械臂突然断电/零力矩会受重力自由落体砸毁工件或伤人；**主动阻尼（`Kp=0, Kd=safe_damp, τ_ff=0`）**输出反向粘滞阻尼力矩 $\tau = -K_d \dot{q}$，让机械臂平稳耗能缓降，并同步冻结 **CRC32 二进制黑匣子** 留证复盘；只有持续超时或过流/碰撞锁存才切入抱闸急停。 |
+| **R16** | **2026 年底 ROS 2 有哪些新版本？为什么选 Jazzy，以及 Pinocchio v4 要注意什么？** | ① **ROS 2 `Lyrical Luth`**（2026-05 LTS，Ubuntu 26.04，支持至 2031-05）引入 Tier-1 Zenoh RMW、`EventsCBGExecutor` 与原生 Python `asyncio`；`Kilted Kaiju` 于 **2026-12 EOL**；在 Ubuntu 24.04.5 上 **Jazzy**（支持至 2029-05）仍是生态最稳主力。② **Pinocchio v4.0–4.2** 引入 `lcaba` / ADMM 接触求解器，破坏性变更：`BiasZeroTpl → MotionZeroTpl`、`JointVisitorBase → JointUnaryVisitorBase`、URDF 不再自动补 `root_joint`。 |
