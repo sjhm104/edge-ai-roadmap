@@ -22,6 +22,14 @@ $$M_{\text{total}} = M_{\text{core}} + M_{\text{PLE,resident}} + M_{\text{KV}} +
 | **Vision Tower + MTP 头** | ~`0.45B–2B` 视觉塔（`--mmproj`）+ **Multi-Token Prediction** 投机头（`--spec-type draft-mtp`） | 按需加载：纯文本场景不挂 `--mmproj`；高吞吐场景开 `draft-mtp` 提升输出速度 |
 | **10 层 `QSA` 稀疏注意力 KV** | 40 层中的 10 层（每 3 层线性插 1 层 `QSA` 块级索引稀疏注意力），原生 **`1,048,576`（1M）** 上下文 | 历史 KV 缓冲容量仍按 `n_qsa_layers × ctx` 计；**但 Decode 每步读取量受块级 Top-K 索引限制** |
 | **30 层 Gated DeltaNet 递归状态** | 40 层中的 30 层 + **Gated Residuals (GR)**；固定 FP32 状态矩阵 + 短卷积缓冲 | **体积不随上下文长度增长！** 但做 Prefix Cache 时**必须**连同 KV 一起快照 |
+| **MXFP4 / NVFP4 块浮点（参考）** | 行业 4-bit 块浮点格式，典型有效位宽约 **`4.25–4.5 bpw`**（对比 `Q4_0` `4.5 bpw` / `Q4_K_M` `4.85 bpw`） | 适合支持 FP4 Tensor Core 的下一代 GPU/NPU，细节见 [教程 13 · GGUF / AWQ / KV 量化](/edge-ai/tutorials/13-llm-quant-gguf-awq-kvcache) |
+
+::: warning 诚实说明：社区衍生小权重 `AGofficial/Qwen4-9b`（非官方第一方）
+截至 2026 年 12 月，阿里官方首波开源权重仍以 **`Qwen/Qwen4-35B-A3B`** 为核心，尚未发布官方 Dense 9B。社区仓库 **`AGofficial/Qwen4-9b`**（主权重约 **`3.86 GiB`** GGUF，可选视觉塔 `mmproj-F16.gguf` 约 **`0.84 GiB`**）是通过**零训练结构化权重裁剪（weight surgery）**由 `Qwen/Qwen4-35B-A3B` 衍生而来的实验性精简模型：
+- **保留特性**：仍保留 40 层混合拓扑与 `<think>` 思维链能力；
+- **边界声明**：属于**社区衍生权重，非阿里官方第一方权重**，不可直接等价于官方完整精度指标；
+- **工程用途**：适合在受限本地内存做流程联调，也可在 `35B-A3B` 主模型推理时作为 **`--model-draft`** 投机草稿模型对照实验。
+:::
 
 Decode 理论吞吐天花板（Memory-Bound Roofline）：
 
@@ -528,6 +536,7 @@ set -euo pipefail
 #   ./tools/prepare_qwen4_gguf.sh pull-mmproj   modelscope
 #   ./tools/prepare_qwen4_gguf.sh quant         models/qwen4-35b-a3b-bf16.gguf data/calib_zh.txt Q4_K_M
 #   ./tools/prepare_qwen4_gguf.sh serve-qwen4   models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ4_XS.gguf
+#   ./tools/prepare_qwen4_gguf.sh serve-qwen4-9b models/qwen4-9b-community/Qwen4-9b-Q4_K_M.gguf
 #   DRY_RUN=0 MMPROJ=models/qwen4-35b-a3b/mmproj-F16.gguf \
 #     ./tools/prepare_qwen4_gguf.sh serve-qwen4 models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M.gguf
 # ==============================================================================
@@ -680,18 +689,65 @@ cmd_serve_qwen4() {
   fi
 }
 
+cmd_serve_qwen4_9b() {
+  local model_path="${1:?缺少社区衍生 AGofficial/Qwen4-9b GGUF 路径}"
+  local server_bin="${LLAMA_BIN_DIR}/llama-server"
+  local host="${HOST:-127.0.0.1}"
+  local port="${PORT:-8080}"
+  local ctx="${CTX:-32768}"
+  local threads="${THREADS:-8}"
+  local mmproj="${MMPROJ:-}"
+  local draft_max="${DRAFT_MAX:-2}"
+
+  local args=(
+    -m "${model_path}"
+    --host "${host}" --port "${port}"
+    -c "${ctx}" -b 1024 -ub 512
+    -ngl 99
+    --load-mode mmap
+    --lazy-mode on
+    -ot "per_layer_token_embd=CPU"
+    --spec-type draft-mtp
+    --spec-draft-n-max "${draft_max}"
+    --flash-attn on
+    -ctk q8_0 -ctv q8_0
+    -t "${threads}"
+    --chat-template-kwargs '{"enable_thinking":true}'
+  )
+  if [[ -n "${mmproj}" ]]; then
+    args+=(--mmproj "${mmproj}")
+  fi
+
+  echo "[serve-qwen4-9b] 注意：AGofficial/Qwen4-9b 为社区零训练裁剪衍生权重，非阿里官方第一方权重"
+  echo "  • 主权重约 ~3.86 GiB GGUF（可选 mmproj-F16.gguf ~0.84 GiB），亦可用于 35B-A3B 的 --model-draft"
+  echo "  • --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU : 查表层按需 CPU/mmap"
+  echo "  • --spec-type draft-mtp --spec-draft-n-max ${draft_max}           : 启用轻量 MTP 投机步数"
+  echo ""
+  echo "执行命令："
+  printf '%q ' "${server_bin}" "${args[@]}"
+  echo ""
+
+  if [[ "${DRY_RUN:-1}" == "0" ]]; then
+    exec "${server_bin}" "${args[@]}"
+  else
+    echo "提示: 当前为 DRY_RUN=1（仅打印）。确认权重就绪后附加 DRY_RUN=0 直接拉起。"
+  fi
+}
+
 case "${CMD}" in
-  pull)        shift; cmd_pull "$@" ;;
-  pull-mmproj) shift; cmd_pull_mmproj "$@" ;;
-  quant)       shift; cmd_quant "$@" ;;
-  serve-qwen4) shift; cmd_serve_qwen4 "$@" ;;
+  pull)           shift; cmd_pull "$@" ;;
+  pull-mmproj)    shift; cmd_pull_mmproj "$@" ;;
+  quant)          shift; cmd_quant "$@" ;;
+  serve-qwen4)    shift; cmd_serve_qwen4 "$@" ;;
+  serve-qwen4-9b) shift; cmd_serve_qwen4_9b "$@" ;;
   *)
     cat <<'USAGE'
 EdgeLLM-Runtime Pro prepare_qwen4_gguf.sh 用法:
   ./tools/prepare_qwen4_gguf.sh pull [UD-IQ4_XS|Q4_K_M] [modelscope|hf]
   ./tools/prepare_qwen4_gguf.sh pull-mmproj [modelscope|hf]
   ./tools/prepare_qwen4_gguf.sh quant <src_bf16.gguf> <calib_zh.txt> [Q4_K_M|UD-IQ4_XS]
-  ./tools/prepare_qwen4_gguf.sh serve-qwen4 <qwen4_35b_a3b.gguf>  (设 DRY_RUN=0 直接拉起)
+  ./tools/prepare_qwen4_gguf.sh serve-qwen4 <qwen4_35b_a3b.gguf>    (设 DRY_RUN=0 直接拉起)
+  ./tools/prepare_qwen4_gguf.sh serve-qwen4-9b <qwen4_9b_comm.gguf>  (可选社区衍生权重，非官方第一方)
 USAGE
     ;;
 esac

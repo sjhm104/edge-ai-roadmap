@@ -1,17 +1,17 @@
 ---
-title: Step 2 · 零依赖 C++17 Q4_0/Q4_K 反量化、AVX2/NEON 微内核与 Arena 内存池
-description: 端侧 AI 底层硬核核心：纯手写 64B 对齐零堆分配 Arena 内存池、GGML 标准 Q4_0 与 Q4_K 块格式反量化、标量参考 / x86 AVX2+FMA / ARM64 NEON+DotProd 双向量 Decode GEMV 微内核，以及精度校验 (< 1e-4) 与相对加速比基准。
+title: Step 2 · 零依赖 C++17 Q4_0/Q4_K/Q8_0 微内核（AVX2 maddubs / NEON sdot）与 Arena 内存池
+description: 端侧 AI 底层硬核核心：纯手写 64B 对齐零堆分配 Arena 内存池、GGML 标准 Q4_0/Q4_K/Q8_0 块格式、Q4×FP32 与 Q4_0×Q8_0 整数点积（AVX2 _mm256_maddubs_epi16 / ARM64 NEON vdotq_s32 + vmull_s8 回退）、多线程行切片与 4 档精度/加速比基准。
 ---
 
-# Step 2（硬核自研核心）：零依赖 C++17 `Q4_0`/`Q4_K` 微内核与 Arena 内存池
+# Step 2（硬核自研核心）：零依赖 C++17 `Q4_0`/`Q4_K`/`Q8_0` 微内核与 Arena 内存池
 
-这一步**不依赖 `llama.cpp`、不依赖任何模型文件**，纯手写现代 C++17 底层推理原语，在你的 **8 GB VMware Ubuntu 24.04.5 LTS** 上秒级编译、秒级跑出真实数值校验与 AVX2/NEON 加速比！
+这一步**不依赖 `llama.cpp`、不依赖任何模型文件**，纯手写现代 C++17 底层推理原语，在你的 **8 GB VMware Ubuntu 24.04.5 LTS** 上秒级编译、秒级跑出真实数值校验与 **4 档微内核（含 `Q4_0×Q8_0` 整数点积与多线程行切片）** 加速比！
 
 本 Step 一次交付 **4 个零省略源码文件**：
 1. **`include/aligned_arena.hpp`**：64 字节缓存行对齐的线性 Arena 内存池，服务热路径零 `malloc`/`free`、零碎片；
-2. **`include/q4_kernel.hpp`**：GGML 兼容 `BlockQ4_0`（32 权重/块，18 B）与 `BlockQ4_K`（256 权重/超块，144 B）内存布局、FP16 位转换与反量化/GEMV 微内核接口；
-3. **`src/q4_kernel.cpp`**：完整 **标量参考实现** + **x86 AVX2+FMA 向量核** + **ARM64 NEON / DotProd 向量核** 条件编译双实现；
-4. **`src/bench_microkernel.cpp`**：独立精度校验（`max_abs_err`、`max_rel_err < 1e-4`）与 GFLOP/s、等效 GB/s、相对标量加速比基准程序。
+2. **`include/q4_kernel.hpp`**：GGML 兼容 `BlockQ4_0`（18 B）、`BlockQ4_K`（144 B）、**`BlockQ8_0`（34 B）** 内存布局、FP16 位转换与 `Q4×F32` / **`Q4_0×Q8_0` 整数点积 + 多线程 GEMV** 接口；
+3. **`src/q4_kernel.cpp`**：完整 **标量参考实现** + **x86 AVX2+FMA（含 `_mm256_maddubs_epi16` + `_mm256_madd_epi16`）** + **ARM64 NEON / DotProd（含 `vdotq_s32` 与 `vmull_s8 + vpadalq_s16` 回退）** + **`std::thread` 轻量行切片**；
+4. **`src/bench_microkernel.cpp`**：4 档基准程序（`Q4_0×F32 Scalar`、`Q4_0×F32 SIMD`、`Q4_0×Q8_0 Scalar`、`Q4_0×Q8_0 SIMD` + `Q4_K×F32`），支持 `--threads N`，同时验证 SIMD 与 Scalar 严格对齐（`< 1e-4`）以及 `Q4×Q8` 相对 `FP32` 的量化误差（RMSE / Cosine）。
 
 ---
 
@@ -222,6 +222,7 @@ namespace edgellm {
 
 // GGML 标准块常量
 constexpr int kQ4_0BlockSize = 32;     // 每块 32 个权重，2B FP16 scale + 16B packed = 18B (4.5 bpw)
+constexpr int kQ8_0BlockSize = 32;     // 每块 32 个激活，2B FP16 scale + 32B int8 = 34B (8.5 bpw)
 constexpr int kQ4_KBlockSize = 256;    // 每超块 256 个权重，2+2+12+128 = 144B (4.5 bpw)
 constexpr int kQ4_KScaleBytes = 12;
 
@@ -229,6 +230,11 @@ constexpr int kQ4_KScaleBytes = 12;
 struct BlockQ4_0 {
     uint16_t d;                         // IEEE 754 binary16 scale
     uint8_t qs[kQ4_0BlockSize / 2];     // 16 字节: 低 nibble = q[0..15], 高 nibble = q[16..31]
+};
+
+struct BlockQ8_0 {
+    uint16_t d;                         // IEEE 754 binary16 scale
+    int8_t qs[kQ8_0BlockSize];          // 32 个有符号 int8 量化激活 [-127, 127]
 };
 
 struct BlockQ4_K {
@@ -240,6 +246,7 @@ struct BlockQ4_K {
 #pragma pack(pop)
 
 static_assert(sizeof(BlockQ4_0) == 18, "BlockQ4_0 must be 18 bytes");
+static_assert(sizeof(BlockQ8_0) == 34, "BlockQ8_0 must be 34 bytes");
 static_assert(sizeof(BlockQ4_K) == 144, "BlockQ4_K must be 144 bytes");
 
 enum class KernelBackend {
@@ -250,6 +257,8 @@ enum class KernelBackend {
 
 // 返回当前编译目标可用的最佳向量指令集名称（例如 "AVX2+FMA" / "NEON+DotProd" / "Scalar"）
 const char* active_simd_backend_name() noexcept;
+// 返回 Q4_0×Q8_0 整数点积路径名称（例如 "AVX2-maddubs" / "NEON-sdot" / "NEON-vmull_s8" / "Scalar"）
+const char* active_q4q8_backend_name() noexcept;
 
 // IEEE 754 FP16 <-> FP32 无硬件依赖精确位转换
 float fp16_to_fp32(uint16_t h) noexcept;
@@ -258,9 +267,11 @@ uint16_t fp32_to_fp16(float f) noexcept;
 // Q4_K 12 字节 packed scales 解码：取出第 j 组 (0..7) 的 6-bit scale 与 min
 void decode_q4k_scale_min(int j, const uint8_t* scales, uint8_t& sc, uint8_t& m) noexcept;
 
-// 量化与反量化（用于精度验证、微内核压测及权重预处理）
+// 量化与反量化（用于精度验证、微内核压测及激活/权重预处理）
 void quantize_row_q4_0(const float* src, BlockQ4_0* dst, int64_t n);
 void dequantize_row_q4_0(const BlockQ4_0* src, float* dst, int64_t n);
+
+void quantize_row_q8_0(const float* src, BlockQ8_0* dst, int64_t n);
 
 void quantize_row_q4_k(const float* src, BlockQ4_K* dst, int64_t n);
 void dequantize_row_q4_k(const BlockQ4_K* src, float* dst, int64_t n);
@@ -269,17 +280,29 @@ void dequantize_row_q4_k(const BlockQ4_K* src, float* dst, int64_t n);
 float dot_q4_0_f32_scalar(const BlockQ4_0* w, const float* x, int64_t k) noexcept;
 float dot_q4_0_f32_simd(const BlockQ4_0* w, const float* x, int64_t k) noexcept;
 
+// 单行整数点积：y = dot(w_q4_0, x_q8_0)
+float dot_q4_0_q8_0_scalar(const BlockQ4_0* w, const BlockQ8_0* x, int64_t k) noexcept;
+float dot_q4_0_q8_0_simd(const BlockQ4_0* w, const BlockQ8_0* x, int64_t k) noexcept;
+
 float dot_q4_k_f32_scalar(const BlockQ4_K* w, const float* x, int64_t k) noexcept;
 float dot_q4_k_f32_simd(const BlockQ4_K* w, const float* x, int64_t k) noexcept;
 
 // Decode 阶段核心 GEMV：y[m] = sum_{i=0..k-1} W[m, i] * x[i]
-// 要求 k 分别为 32 (Q4_0) 或 256 (Q4_K) 的整数倍
+// 要求 k 分别为 32 (Q4_0/Q8_0) 或 256 (Q4_K) 的整数倍
 void gemv_q4_0_f32(const BlockQ4_0* w,
                    const float* x,
                    float* y,
                    int64_t rows,
                    int64_t cols,
                    KernelBackend backend = KernelBackend::Auto) noexcept;
+
+void gemv_q4_0_q8_0_mt(const BlockQ4_0* w,
+                       const BlockQ8_0* x,
+                       float* y,
+                       int64_t rows,
+                       int64_t cols,
+                       int num_threads = 1,
+                       KernelBackend backend = KernelBackend::Auto);
 
 void gemv_q4_k_f32(const BlockQ4_K* w,
                    const float* x,
@@ -303,6 +326,8 @@ void gemv_q4_k_f32(const BlockQ4_K* w,
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
+#include <vector>
 
 #if defined(__AVX2__) && defined(__FMA__)
 #include <immintrin.h>
@@ -373,6 +398,18 @@ const char* active_simd_backend_name() noexcept {
     return "NEON+DotProd";
 #elif EDGELLM_HAS_NEON
     return "NEON";
+#else
+    return "Scalar";
+#endif
+}
+
+const char* active_q4q8_backend_name() noexcept {
+#if EDGELLM_HAS_AVX2
+    return "AVX2-maddubs";
+#elif EDGELLM_HAS_NEON && EDGELLM_HAS_ARM_DOTPROD
+    return "NEON-sdot";
+#elif EDGELLM_HAS_NEON
+    return "NEON-vmull_s8";
 #else
     return "Scalar";
 #endif
@@ -474,6 +511,25 @@ void dequantize_row_q4_0(const BlockQ4_0* src, float* dst, int64_t n) {
             const uint8_t packed = src[b].qs[j];
             y[j] = (static_cast<int>(packed & 0x0Fu) - 8) * d;
             y[j + 16] = (static_cast<int>(packed >> 4) - 8) * d;
+        }
+    }
+}
+
+void quantize_row_q8_0(const float* src, BlockQ8_0* dst, int64_t n) {
+    const int64_t nb = n / kQ8_0BlockSize;
+    for (int64_t b = 0; b < nb; ++b) {
+        const float* x = src + b * kQ8_0BlockSize;
+        float amax = 0.0f;
+        for (int j = 0; j < kQ8_0BlockSize; ++j) {
+            const float av = std::fabs(x[j]);
+            if (av > amax) amax = av;
+        }
+        const float d = amax / 127.0f;
+        const float id = (d != 0.0f) ? (1.0f / d) : 0.0f;
+        dst[b].d = fp32_to_fp16(d);
+        for (int j = 0; j < kQ8_0BlockSize; ++j) {
+            const int q = std::clamp(static_cast<int>(std::lround(x[j] * id)), -127, 127);
+            dst[b].qs[j] = static_cast<int8_t>(q);
         }
     }
 }
@@ -662,6 +718,106 @@ float dot_q4_0_f32_simd(const BlockQ4_0* w, const float* x, int64_t k) noexcept 
 }
 
 // ============================================================================
+// Q4_0 × Q8_0 整数点积：标量参考 vs AVX2 maddubs / ARM64 NEON sdot
+// 代数恒等式: sum((q_u8 - 8) * x_i8) = sum(q_u8 * x_i8) - 8 * sum(x_i8)
+// 注意 AVX2 _mm256_maddubs_epi16(a, b) 要求 a 为无符号 uint8、b 为有符号 int8！
+// ============================================================================
+float dot_q4_0_q8_0_scalar(const BlockQ4_0* w, const BlockQ8_0* x, int64_t k) noexcept {
+    const int64_t nb = k / kQ4_0BlockSize;
+    float total = 0.0f;
+    for (int64_t b = 0; b < nb; ++b) {
+        const float dw = fp16_to_fp32(w[b].d);
+        const float dx = fp16_to_fp32(x[b].d);
+        int32_t sum_i = 0;
+        for (int j = 0; j < 16; ++j) {
+            const uint8_t p = w[b].qs[j];
+            const int32_t q0 = static_cast<int32_t>(p & 0x0Fu) - 8;
+            const int32_t q1 = static_cast<int32_t>(p >> 4) - 8;
+            sum_i += q0 * static_cast<int32_t>(x[b].qs[j]);
+            sum_i += q1 * static_cast<int32_t>(x[b].qs[j + 16]);
+        }
+        total += (dw * dx) * static_cast<float>(sum_i);
+    }
+    return total;
+}
+
+float dot_q4_0_q8_0_simd(const BlockQ4_0* w, const BlockQ8_0* x, int64_t k) noexcept {
+#if EDGELLM_HAS_AVX2
+    const int64_t nb = k / kQ4_0BlockSize;
+    __m256 acc = _mm256_setzero_ps();
+    const __m128i mask_lo = _mm_set1_epi8(0x0F);
+    const __m256i ones_u8 = _mm256_set1_epi8(1);
+    const __m256i ones_i16 = _mm256_set1_epi16(1);
+
+    for (int64_t b = 0; b < nb; ++b) {
+        const float d = fp16_to_fp32(w[b].d) * fp16_to_fp32(x[b].d);
+
+        // q_lo = q[0..15], q_hi = q[16..31]，全部为无符号 uint8 [0..15]
+        const __m128i q_raw = _mm_loadu_si128(reinterpret_cast<const __m128i*>(w[b].qs));
+        const __m128i q_lo = _mm_and_si128(q_raw, mask_lo);
+        const __m128i q_hi = _mm_and_si128(_mm_srli_epi16(q_raw, 4), mask_lo);
+        const __m256i q_u8 = _mm256_inserti128_si256(_mm256_castsi128_si256(q_lo), q_hi, 1);
+
+        // x_i8 = x[0..31]，有符号 int8 [-127..127]（即使 -128 也不溢出！）
+        const __m256i x_i8 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(x[b].qs));
+
+        // 1) 成对乘加: u8[0..15] * i8[-128..127] -> 16 x i16 (最大幅值 3840 << 32767)
+        const __m256i qx_i16 = _mm256_maddubs_epi16(q_u8, x_i8);
+        // 2) 成对求和: 1 * x[2j] + 1 * x[2j+1] -> 16 x i16 (最大幅值 256)
+        const __m256i sx_i16 = _mm256_maddubs_epi16(ones_u8, x_i8);
+        // 3) 精确抵消零点偏移 8: qx - 8 * sx -> 16 x i16 (范围 [-2048, 2032]，零溢出)
+        const __m256i diff_i16 = _mm256_sub_epi16(qx_i16, _mm256_slli_epi16(sx_i16, 3));
+        // 4) 扩宽并成对累加到 8 x i32
+        const __m256i sum_i32 = _mm256_madd_epi16(diff_i16, ones_i16);
+
+        acc = _mm256_fmadd_ps(_mm256_set1_ps(d), _mm256_cvtepi32_ps(sum_i32), acc);
+    }
+    return hsum_m256(acc);
+#elif EDGELLM_HAS_NEON
+    const int64_t nb = k / kQ4_0BlockSize;
+    float total = 0.0f;
+    const uint8x16_t mask_lo = vdupq_n_u8(0x0F);
+    const int8x16_t bias8 = vdupq_n_s8(8);
+
+    for (int64_t b = 0; b < nb; ++b) {
+        const float d = fp16_to_fp32(w[b].d) * fp16_to_fp32(x[b].d);
+        const uint8x16_t q_raw = vld1q_u8(w[b].qs);
+        const int8x16_t q_s8_lo = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(q_raw, mask_lo)), bias8);
+        const int8x16_t q_s8_hi = vsubq_s8(vreinterpretq_s8_u8(vshrq_n_u8(q_raw, 4)), bias8);
+        const int8x16_t x_s8_lo = vld1q_s8(x[b].qs + 0);
+        const int8x16_t x_s8_hi = vld1q_s8(x[b].qs + 16);
+
+#if EDGELLM_HAS_ARM_DOTPROD
+        int32x4_t acc_i = vdupq_n_s32(0);
+        acc_i = vdotq_s32(acc_i, q_s8_lo, x_s8_lo);
+        acc_i = vdotq_s32(acc_i, q_s8_hi, x_s8_hi);
+        const int32_t block_sum = vaddvq_s32(acc_i);
+#else
+        const int16x8_t p0 = vmull_s8(vget_low_s8(q_s8_lo), vget_low_s8(x_s8_lo));
+        const int16x8_t p1 = vmull_s8(vget_high_s8(q_s8_lo), vget_high_s8(x_s8_lo));
+        const int16x8_t p2 = vmull_s8(vget_low_s8(q_s8_hi), vget_low_s8(x_s8_hi));
+        const int16x8_t p3 = vmull_s8(vget_high_s8(q_s8_hi), vget_high_s8(x_s8_hi));
+        int32x4_t acc_i = vdupq_n_s32(0);
+        acc_i = vpadalq_s16(acc_i, p0);
+        acc_i = vpadalq_s16(acc_i, p1);
+        acc_i = vpadalq_s16(acc_i, p2);
+        acc_i = vpadalq_s16(acc_i, p3);
+#if defined(__aarch64__)
+        const int32_t block_sum = vaddvq_s32(acc_i);
+#else
+        const int32x2_t s2 = vadd_s32(vget_low_s32(acc_i), vget_high_s32(acc_i));
+        const int32_t block_sum = vget_lane_s32(vpadd_s32(s2, s2), 0);
+#endif
+#endif
+        total += d * static_cast<float>(block_sum);
+    }
+    return total;
+#else
+    return dot_q4_0_q8_0_scalar(w, x, k);
+#endif
+}
+
+// ============================================================================
 // Q4_K 点积：利用代数分配律 sum((s*q - m)*x) = s*sum(q*x) - m*sum(x) 减少 FMA
 // ============================================================================
 float dot_q4_k_f32_scalar(const BlockQ4_K* w, const float* x, int64_t k) noexcept {
@@ -840,6 +996,50 @@ void gemv_q4_0_f32(const BlockQ4_0* w,
     }
 }
 
+void gemv_q4_0_q8_0_mt(const BlockQ4_0* w,
+                       const BlockQ8_0* x,
+                       float* y,
+                       int64_t rows,
+                       int64_t cols,
+                       int num_threads,
+                       KernelBackend backend) {
+    if (rows <= 0 || cols <= 0) return;
+    const int64_t blocks_per_row = cols / kQ4_0BlockSize;
+    const bool use_simd = (backend != KernelBackend::Scalar);
+
+    auto run_range = [&](int64_t r_begin, int64_t r_end) noexcept {
+        for (int64_t r = r_begin; r < r_end; ++r) {
+            const BlockQ4_0* row_ptr = w + r * blocks_per_row;
+            y[r] = use_simd ? dot_q4_0_q8_0_simd(row_ptr, x, cols)
+                            : dot_q4_0_q8_0_scalar(row_ptr, x, cols);
+        }
+    };
+
+    const int max_workers = static_cast<int>(std::min<int64_t>(rows, 1024));
+    const int eff_threads = std::max(1, std::min(num_threads, max_workers));
+    if (eff_threads <= 1) {
+        run_range(0, rows);
+        return;
+    }
+
+    const int64_t chunk = (rows + eff_threads - 1) / eff_threads;
+    std::vector<std::thread> workers;
+    workers.reserve(static_cast<size_t>(eff_threads - 1));
+    for (int t = 0; t < eff_threads - 1; ++t) {
+        const int64_t rb = static_cast<int64_t>(t) * chunk;
+        const int64_t re = std::min(rows, rb + chunk);
+        if (rb >= re) break;
+        workers.emplace_back(run_range, rb, re);
+    }
+    const int64_t last_rb = static_cast<int64_t>(eff_threads - 1) * chunk;
+    if (last_rb < rows) {
+        run_range(last_rb, rows);
+    }
+    for (auto& th : workers) {
+        if (th.joinable()) th.join();
+    }
+}
+
 void gemv_q4_k_f32(const BlockQ4_K* w,
                    const float* x,
                    float* y,
@@ -858,13 +1058,13 @@ void gemv_q4_k_f32(const BlockQ4_K* w,
 }  // namespace edgellm
 ```
 
-::: tip 关于 ARM64 DotProd（`vdotq_s32`）的进阶演进
-上面的 `Q4_0`/`Q4_K` SIMD 核采用 `FP32` 激活直算（与标量参考对齐至 `< 1e-4` 误差，便于单测闭环）；在工程生产版中，当检测到 `EDGELLM_HAS_ARM_DOTPROD` 时，可进一步把激活向量 `x` 在 `AlignedArena` 内动态量化成 `Q8_0`/`Q8_K`（每 32 个 FP32 压为 1 个 `int8x16_t`），再调用 **`vdotq_s32`**（ARMv8.2-A）/ **`_mm256_maddubs_epi16`**（AVX2）做纯整数点积，吞吐还能再抬升 `2–3x`！
+::: tip 关于 `Q4_0×Q8_0` `_mm256_maddubs_epi16` 符号陷阱的工程提醒
+AVX2 的 `_mm256_maddubs_epi16(a, b)` 是**非对称**指令：`a` 按 **unsigned `uint8`** 解释，`b` 按 **signed `int8`** 解释。上面的实现刻意把 `q_u8 ∈ [0, 15]` 放进 `a`、把 `x_i8 ∈ [-127, 127]` 放进 `b`，再用 `qx_i16 - (sx_i16 << 3)` 精确抵消 `Q4_0` 的零点偏移 `8`（即使 `x_i8 = -128` 也不会溢出），从而在保持纯整数吞吐的同时与标量参考精确对齐。
 :::
 
 ---
 
-## 4. `src/bench_microkernel.cpp`（独立精度校验与相对加速比基准）
+## 4. `src/bench_microkernel.cpp`（4 档基准：精度校验、Q8 误差与多线程加速比）
 
 新建 `edgellm-runtime-pro/src/bench_microkernel.cpp`：
 
@@ -872,115 +1072,91 @@ void gemv_q4_k_f32(const BlockQ4_K* w,
 #include "aligned_arena.hpp"
 #include "q4_kernel.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <string>
 
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
-struct BenchStats {
-    double scalar_ms = 0.0;
-    double simd_ms = 0.0;
-    double speedup = 0.0;
-    double simd_gb_s = 0.0;
-    double max_abs_err = 0.0;
-    double max_rel_err = 0.0;
+struct ErrorMetrics {
+    double max_abs = 0.0;
+    double max_rel = 0.0;
+    double rmse = 0.0;
+    double cosine = 1.0;
 };
 
-template <typename BlockT, typename QuantFn, typename GemvFn>
-BenchStats run_kernel_case(edgellm::AlignedArena& arena,
-                           const char* label,
-                           int64_t rows,
-                           int64_t cols,
-                           int64_t block_size,
-                           int warmup,
-                           int iters,
-                           QuantFn quant_fn,
-                           GemvFn gemv_fn) {
-    edgellm::ArenaScope scope(arena);
-    const int64_t blocks_per_row = cols / block_size;
-    const size_t total_blocks = static_cast<size_t>(rows * blocks_per_row);
-
-    float* w_f32 = arena.alloc_array<float>(static_cast<size_t>(rows * cols));
-    float* x_f32 = arena.alloc_array<float>(static_cast<size_t>(cols));
-    BlockT* w_q4 = arena.alloc_array<BlockT>(total_blocks);
-    float* y_scalar = arena.alloc_array<float>(static_cast<size_t>(rows));
-    float* y_simd = arena.alloc_array<float>(static_cast<size_t>(rows));
-
-    if (!w_f32 || !x_f32 || !w_q4 || !y_scalar || !y_simd) {
-        std::cerr << "[error] Arena 容量不足: " << label << "\n";
-        return {};
+ErrorMetrics compare_vectors(const float* a, const float* b, int64_t n) {
+    ErrorMetrics m;
+    double sum_sq_err = 0.0;
+    double dot = 0.0;
+    double na = 0.0;
+    double nb = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        const double va = static_cast<double>(a[i]);
+        const double vb = static_cast<double>(b[i]);
+        const double ae = std::fabs(va - vb);
+        const double re = ae / std::max(1e-6, std::fabs(vb));
+        if (ae > m.max_abs) m.max_abs = ae;
+        if (re > m.max_rel) m.max_rel = re;
+        sum_sq_err += ae * ae;
+        dot += va * vb;
+        na += va * va;
+        nb += vb * vb;
     }
+    m.rmse = (n > 0) ? std::sqrt(sum_sq_err / static_cast<double>(n)) : 0.0;
+    const double denom = std::sqrt(na) * std::sqrt(nb);
+    m.cosine = (denom > 0.0) ? (dot / denom) : 1.0;
+    return m;
+}
 
-    std::mt19937 rng(20261225u);
-    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
-    for (int64_t i = 0; i < rows * cols; ++i) w_f32[i] = dist(rng);
-    for (int64_t i = 0; i < cols; ++i) x_f32[i] = dist(rng);
-    for (int64_t r = 0; r < rows; ++r) {
-        quant_fn(w_f32 + r * cols, w_q4 + r * blocks_per_row, cols);
-    }
+template <typename Fn>
+double measure_avg_ms(int warmup, int iters, Fn&& fn) {
+    for (int w = 0; w < warmup; ++w) fn();
+    const auto t0 = Clock::now();
+    for (int it = 0; it < iters; ++it) fn();
+    const auto t1 = Clock::now();
+    return std::chrono::duration<double, std::milli>(t1 - t0).count() / iters;
+}
 
-    // 1. 精度对拍：SIMD vs Scalar
-    gemv_fn(w_q4, x_f32, y_scalar, rows, cols, edgellm::KernelBackend::Scalar);
-    gemv_fn(w_q4, x_f32, y_simd, rows, cols, edgellm::KernelBackend::Simd);
-
-    BenchStats st;
-    for (int64_t r = 0; r < rows; ++r) {
-        const double abs_e = std::fabs(static_cast<double>(y_simd[r]) - static_cast<double>(y_scalar[r]));
-        const double denom = std::max(1e-6, std::fabs(static_cast<double>(y_scalar[r])));
-        const double rel_e = abs_e / denom;
-        if (abs_e > st.max_abs_err) st.max_abs_err = abs_e;
-        if (rel_e > st.max_rel_err) st.max_rel_err = rel_e;
-    }
-
-    // 2. 预热 + 计时（Scalar）
-    for (int w = 0; w < warmup; ++w) {
-        gemv_fn(w_q4, x_f32, y_scalar, rows, cols, edgellm::KernelBackend::Scalar);
-    }
-    const auto ts0 = Clock::now();
-    for (int it = 0; it < iters; ++it) {
-        gemv_fn(w_q4, x_f32, y_scalar, rows, cols, edgellm::KernelBackend::Scalar);
-    }
-    const auto ts1 = Clock::now();
-    st.scalar_ms = std::chrono::duration<double, std::milli>(ts1 - ts0).count() / iters;
-
-    // 3. 预热 + 计时（SIMD）
-    for (int w = 0; w < warmup; ++w) {
-        gemv_fn(w_q4, x_f32, y_simd, rows, cols, edgellm::KernelBackend::Simd);
-    }
-    const auto tv0 = Clock::now();
-    for (int it = 0; it < iters; ++it) {
-        gemv_fn(w_q4, x_f32, y_simd, rows, cols, edgellm::KernelBackend::Simd);
-    }
-    const auto tv1 = Clock::now();
-    st.simd_ms = std::chrono::duration<double, std::milli>(tv1 - tv0).count() / iters;
-
-    st.speedup = (st.simd_ms > 0.0) ? (st.scalar_ms / st.simd_ms) : 0.0;
-    const double bytes_read =
-        static_cast<double>(total_blocks * sizeof(BlockT) + static_cast<size_t>(cols) * sizeof(float));
-    st.simd_gb_s = (bytes_read / 1e9) / (st.simd_ms / 1000.0);
-
-    const bool pass = (st.max_rel_err < 1e-4);
-    std::cout << std::left << std::setw(8) << label
+void print_row(const char* tier,
+               int64_t rows,
+               int64_t cols,
+               double ms,
+               double speedup_vs_ref,
+               double bytes_read,
+               const char* extra) {
+    const double bw_gb_s = (ms > 0.0) ? ((bytes_read / 1e9) / (ms / 1000.0)) : 0.0;
+    std::cout << std::left << std::setw(26) << tier
               << " | " << rows << "x" << cols
-              << " | Scalar=" << std::fixed << std::setprecision(3) << st.scalar_ms << "ms"
-              << " | " << edgellm::active_simd_backend_name() << "=" << st.simd_ms << "ms"
-              << " | Speedup=" << std::setprecision(2) << st.speedup << "x"
-              << " | BW=" << std::setprecision(2) << st.simd_gb_s << "GB/s"
-              << " | max_rel_err=" << std::scientific << std::setprecision(2) << st.max_rel_err
-              << " | " << (pass ? "PASS" : "FAIL") << "\n";
-    return st;
+              << " | " << std::fixed << std::setprecision(3) << std::setw(7) << ms << "ms"
+              << " | " << std::setprecision(2) << std::setw(6) << speedup_vs_ref << "x"
+              << " | BW=" << std::setprecision(2) << std::setw(6) << bw_gb_s << "GB/s"
+              << " | " << extra << "\n";
 }
 
 }  // namespace
 
-int main() {
-    // Qwen4 典型隐藏维: 2048 x 2048（仅占约 19 MiB 64B 对齐 Arena，8 GB VMware 轻松运行）
+int main(int argc, char** argv) {
+    int num_threads = 1;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--threads" && i + 1 < argc) {
+            num_threads = std::max(1, std::atoi(argv[++i]));
+        } else if (arg == "--help" || arg == "-h") {
+            std::cout << "用法: " << argv[0] << " [--threads N]\n";
+            return 0;
+        }
+    }
+
+    // Qwen4 典型隐藏维: 2048 x 2048（约 20 MiB 64B 对齐 Arena，8 GB VMware 轻松运行）
     constexpr int64_t kRows = 2048;
     constexpr int64_t kCols = 2048;
     constexpr int kWarmup = 3;
@@ -992,23 +1168,118 @@ int main() {
         return 1;
     }
 
-    std::cout << "[EdgeLLM-Pro Microkernel Bench] backend=" << edgellm::active_simd_backend_name()
+    const int64_t bpr_q4_0 = kCols / edgellm::kQ4_0BlockSize;
+    const int64_t bpr_q8_0 = kCols / edgellm::kQ8_0BlockSize;
+    const int64_t bpr_q4_k = kCols / edgellm::kQ4_KBlockSize;
+
+    float* w_f32 = arena.alloc_array<float>(static_cast<size_t>(kRows * kCols));
+    float* x_f32 = arena.alloc_array<float>(static_cast<size_t>(kCols));
+    edgellm::BlockQ4_0* w_q4_0 = arena.alloc_array<edgellm::BlockQ4_0>(static_cast<size_t>(kRows * bpr_q4_0));
+    edgellm::BlockQ8_0* x_q8_0 = arena.alloc_array<edgellm::BlockQ8_0>(static_cast<size_t>(bpr_q8_0));
+    edgellm::BlockQ4_K* w_q4_k = arena.alloc_array<edgellm::BlockQ4_K>(static_cast<size_t>(kRows * bpr_q4_k));
+    float* y_f32_scalar = arena.alloc_array<float>(static_cast<size_t>(kRows));
+    float* y_f32_simd = arena.alloc_array<float>(static_cast<size_t>(kRows));
+    float* y_q8_scalar = arena.alloc_array<float>(static_cast<size_t>(kRows));
+    float* y_q8_simd = arena.alloc_array<float>(static_cast<size_t>(kRows));
+    float* y_q4k_scalar = arena.alloc_array<float>(static_cast<size_t>(kRows));
+    float* y_q4k_simd = arena.alloc_array<float>(static_cast<size_t>(kRows));
+
+    if (!w_f32 || !x_f32 || !w_q4_0 || !x_q8_0 || !w_q4_k ||
+        !y_f32_scalar || !y_f32_simd || !y_q8_scalar || !y_q8_simd ||
+        !y_q4k_scalar || !y_q4k_simd) {
+        std::cerr << "[fatal] Arena 容量不足\n";
+        return 1;
+    }
+
+    std::mt19937 rng(20261225u);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    for (int64_t i = 0; i < kRows * kCols; ++i) w_f32[i] = dist(rng);
+    for (int64_t i = 0; i < kCols; ++i) x_f32[i] = dist(rng);
+    for (int64_t r = 0; r < kRows; ++r) {
+        edgellm::quantize_row_q4_0(w_f32 + r * kCols, w_q4_0 + r * bpr_q4_0, kCols);
+        edgellm::quantize_row_q4_k(w_f32 + r * kCols, w_q4_k + r * bpr_q4_k, kCols);
+    }
+    edgellm::quantize_row_q8_0(x_f32, x_q8_0, kCols);
+
+    // 1. 精度对拍
+    edgellm::gemv_q4_0_f32(w_q4_0, x_f32, y_f32_scalar, kRows, kCols, edgellm::KernelBackend::Scalar);
+    edgellm::gemv_q4_0_f32(w_q4_0, x_f32, y_f32_simd, kRows, kCols, edgellm::KernelBackend::Simd);
+    edgellm::gemv_q4_0_q8_0_mt(w_q4_0, x_q8_0, y_q8_scalar, kRows, kCols, 1, edgellm::KernelBackend::Scalar);
+    edgellm::gemv_q4_0_q8_0_mt(w_q4_0, x_q8_0, y_q8_simd, kRows, kCols, num_threads, edgellm::KernelBackend::Simd);
+    edgellm::gemv_q4_k_f32(w_q4_k, x_f32, y_q4k_scalar, kRows, kCols, edgellm::KernelBackend::Scalar);
+    edgellm::gemv_q4_k_f32(w_q4_k, x_f32, y_q4k_simd, kRows, kCols, edgellm::KernelBackend::Simd);
+
+    const ErrorMetrics err_f32 = compare_vectors(y_f32_simd, y_f32_scalar, kRows);
+    const ErrorMetrics err_q8_parity = compare_vectors(y_q8_simd, y_q8_scalar, kRows);
+    const ErrorMetrics err_q8_vs_f32 = compare_vectors(y_q8_simd, y_f32_scalar, kRows);
+    const ErrorMetrics err_q4k = compare_vectors(y_q4k_simd, y_q4k_scalar, kRows);
+
+    const double bytes_q4_0_f32 = static_cast<double>(kRows * bpr_q4_0 * sizeof(edgellm::BlockQ4_0) + kCols * sizeof(float));
+    const double bytes_q4_0_q8 = static_cast<double>(kRows * bpr_q4_0 * sizeof(edgellm::BlockQ4_0) + bpr_q8_0 * sizeof(edgellm::BlockQ8_0));
+    const double bytes_q4_k_f32 = static_cast<double>(kRows * bpr_q4_k * sizeof(edgellm::BlockQ4_K) + kCols * sizeof(float));
+
+    // 2. 4 档计时（基准 = Q4_0×F32 Scalar）
+    const double ms_f32_sc = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_0_f32(w_q4_0, x_f32, y_f32_scalar, kRows, kCols, edgellm::KernelBackend::Scalar);
+    });
+    const double ms_f32_simd = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_0_f32(w_q4_0, x_f32, y_f32_simd, kRows, kCols, edgellm::KernelBackend::Simd);
+    });
+    const double ms_q8_sc = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_0_q8_0_mt(w_q4_0, x_q8_0, y_q8_scalar, kRows, kCols, 1, edgellm::KernelBackend::Scalar);
+    });
+    const double ms_q8_simd_1t = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_0_q8_0_mt(w_q4_0, x_q8_0, y_q8_simd, kRows, kCols, 1, edgellm::KernelBackend::Simd);
+    });
+    double ms_q8_simd_mt = ms_q8_simd_1t;
+    if (num_threads > 1) {
+        ms_q8_simd_mt = measure_avg_ms(kWarmup, kIters, [&]() {
+            edgellm::gemv_q4_0_q8_0_mt(w_q4_0, x_q8_0, y_q8_simd, kRows, kCols, num_threads, edgellm::KernelBackend::Simd);
+        });
+    }
+    const double ms_q4k_sc = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_k_f32(w_q4_k, x_f32, y_q4k_scalar, kRows, kCols, edgellm::KernelBackend::Scalar);
+    });
+    const double ms_q4k_simd = measure_avg_ms(kWarmup, kIters, [&]() {
+        edgellm::gemv_q4_k_f32(w_q4_k, x_f32, y_q4k_simd, kRows, kCols, edgellm::KernelBackend::Simd);
+    });
+
+    std::cout << "[EdgeLLM-Pro Microkernel Bench] f32_simd=" << edgellm::active_simd_backend_name()
+              << " | q4q8_simd=" << edgellm::active_q4q8_backend_name()
+              << " | threads=" << num_threads
               << " | Arena=" << arena.capacity() / (1024 * 1024) << " MiB (64B aligned)\n";
 
-    const auto s0 = run_kernel_case<edgellm::BlockQ4_0>(
-        arena, "Q4_0", kRows, kCols, edgellm::kQ4_0BlockSize, kWarmup, kIters,
-        edgellm::quantize_row_q4_0, edgellm::gemv_q4_0_f32);
+    print_row("1. Q4_0xF32 Scalar", kRows, kCols, ms_f32_sc, 1.00, bytes_q4_0_f32, "baseline");
+    print_row("2. Q4_0xF32 SIMD", kRows, kCols, ms_f32_simd, ms_f32_sc / ms_f32_simd, bytes_q4_0_f32,
+              err_f32.max_rel < 1e-4 ? "parity PASS (<1e-4)" : "parity FAIL");
+    print_row("3. Q4_0xQ8_0 Scalar", kRows, kCols, ms_q8_sc, ms_f32_sc / ms_q8_sc, bytes_q4_0_q8, "int-dot ref");
+    const std::string q8_label = std::string("4. Q4_0xQ8_0 ") + edgellm::active_q4q8_backend_name();
+    print_row(q8_label.c_str(), kRows, kCols, ms_q8_simd_1t, ms_f32_sc / ms_q8_simd_1t, bytes_q4_0_q8,
+              err_q8_parity.max_rel < 1e-4 ? "parity PASS (<1e-4)" : "parity FAIL");
+    if (num_threads > 1) {
+        const std::string mt_label = "4b. Q4_0xQ8_0 MT(" + std::to_string(num_threads) + "T)";
+        print_row(mt_label.c_str(), kRows, kCols, ms_q8_simd_mt, ms_f32_sc / ms_q8_simd_mt, bytes_q4_0_q8, "row-sliced");
+    }
+    print_row("5. Q4_KxF32 SIMD", kRows, kCols, ms_q4k_simd, ms_q4k_sc / ms_q4k_simd, bytes_q4_k_f32,
+              err_q4k.max_rel < 1e-4 ? "parity PASS (<1e-4)" : "parity FAIL");
 
-    const auto sk = run_kernel_case<edgellm::BlockQ4_K>(
-        arena, "Q4_K", kRows, kCols, edgellm::kQ4_KBlockSize, kWarmup, kIters,
-        edgellm::quantize_row_q4_k, edgellm::gemv_q4_k_f32);
-
+    std::cout << std::scientific << std::setprecision(2)
+              << "[Parity] Q4_0xF32 max_rel=" << err_f32.max_rel
+              << " | Q4_0xQ8_0 max_rel=" << err_q8_parity.max_rel
+              << " | Q4_KxF32 max_rel=" << err_q4k.max_rel << "\n";
+    std::cout << std::fixed << std::setprecision(5)
+              << "[Q8 Quant Err vs F32] RMSE=" << err_q8_vs_f32.rmse
+              << " | max_abs=" << err_q8_vs_f32.max_abs
+              << " | cosine=" << std::setprecision(6) << err_q8_vs_f32.cosine << "\n";
     std::cout << "[Arena] 热路径零堆分配完成 | peak_used="
               << std::fixed << std::setprecision(2)
               << static_cast<double>(arena.peak_used()) / (1024.0 * 1024.0) << " MiB\n";
 
-    return (s0.max_rel_err < 1e-4 && sk.max_rel_err < 1e-4) ? 0 : 1;
+    const bool ok = (err_f32.max_rel < 1e-4) &&
+                    (err_q8_parity.max_rel < 1e-4) &&
+                    (err_q4k.max_rel < 1e-4);
+    return ok ? 0 : 1;
 }
 ```
 
-> **提示**：在 Step 5 的 `CMakeLists.txt` 中会同时生成独立二进制 `build/bench_microkernel` 与集成进 `edgellm_cli --mode kernel-bench` 的入口。现在进入 **[Step 3：现代 C++17 `libllama` RAII 引擎、Qwen4 懒加载与混合状态缓存 →](/edge-ai/project/step3-libllama-engine-and-state)**。
+> **提示**：在 Step 5 的 `CMakeLists.txt` 中会同时生成独立二进制 `build/bench_microkernel`（支持 `./build/bench_microkernel --threads 4`）与集成进 `edgellm_cli --mode kernel-bench` 的入口。现在进入 **[Step 3：现代 C++17 `libllama` RAII 引擎、Qwen4 懒加载与混合状态缓存 →](/edge-ai/project/step3-libllama-engine-and-state)**。

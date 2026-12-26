@@ -1,13 +1,13 @@
 ---
 title: Step 3 · 现代 C++17 libllama RAII 引擎、Qwen4 懒加载与混合状态缓存
-description: 完整零省略 C++17 实现：llm_config.hpp（新增 lazy_mode_auto / spec_type_mtp / mmproj_path）、metrics.hpp、state_cache.hpp/.cpp 与 llm_engine.hpp/.cpp，涵盖 Move-Only RAII、Linux 大核绑核、KV + Gated DeltaNet 双轨二进制快照与防 double-accept 采样链。
+description: 完整零省略 C++17 实现：llm_config.hpp（含 lazy_mode_auto 强制 mmap 与 spec_type_mtp/mmproj_path 校验编排字段）、metrics.hpp、state_cache.hpp/.cpp 与 llm_engine.hpp/.cpp，涵盖 Move-Only RAII、Linux 大核绑核、KV + Gated DeltaNet 双轨二进制快照与防 double-accept 采样链。
 ---
 
 # Step 3：现代 C++17 `libllama` RAII 引擎、Qwen4 懒加载与混合状态缓存
 
 当你的工程通过 `-DENABLE_LLAMA=ON` 链接现代 `ggml-org/llama.cpp` 时，这一层负责把 **Qwen4 架构特性** 与 **系统层稳定性** 封装成业务无感的现代 C++17 接口：
 
-1. **Qwen4 原生字段建模**：`EngineConfig` 显式纳入 `lazy_mode_auto`（对应 `--lazy-mode auto`，把 ~20.5B PLE/Engram 表停放在 SSD 页缓存）、`spec_type_mtp`（对应 `--spec-type draft-mtp`，启用 MTP 投机解码元配置与日志）、以及 `mmproj_path`（可选 `--mmproj` 视觉塔路径）；
+1. **诚实清晰的 Qwen4 运行时字段建模**：`EngineConfig` 中 **`lazy_mode_auto` 在 `EdgeLlmEngine::load()` 内真实强制生效为 `use_mmap=true / use_mlock=false`**（防止把 ~20.5B PLE/Engram 表锁死进常驻 RAM）；而 **`spec_type_mtp` 与 `mmproj_path` 为经过校验的配置/编排字段**（完整的原生 MTP 投机草稿解码与多模态视觉编码目前通过 Step 1 `prepare_qwen4_gguf.sh` 的 `llama-server` 路径执行，本类不虚构未接入的 C API 调用）；
 2. **双轨混合状态前缀快照 (`PrefixStateCache`)**：对 `Qwen4` 的 **30 层 Gated DeltaNet 递归矩阵 + 10 层 QSA KV Cache** 执行 `llama_state_seq_get/set_data` 整体二进制快照，并在恢复前显式 `llama_memory_clear(mem, true)` 防止线性状态串扰；
 3. **Move-Only RAII 与防 double-accept 采样链**：隔离 GBNF 语法链与聊天惩罚链，彻底根除 `Unexpected empty grammar stack` 崩溃。
 
@@ -54,7 +54,7 @@ struct SamplingParams {
 
 struct EngineConfig {
     std::string model_path;
-    std::string mmproj_path;         // 可选：Qwen4 Vision Tower (--mmproj) GGUF 路径
+    std::string mmproj_path;         // 校验级编排字段：多模态视觉编码器路径（原生执行走 prepare_qwen4_gguf.sh llama-server）
 
     int32_t n_ctx = 4096;
     int32_t n_batch = 512;
@@ -70,10 +70,13 @@ struct EngineConfig {
     bool use_mmap = true;
     bool use_mlock = false;
 
-    // Qwen4 专属运行时策略字段
-    bool lazy_mode_auto = true;      // 对应 llama.cpp --lazy-mode auto（PLE/Engram SSD mmap 懒加载）
-    bool spec_type_mtp = false;      // 对应 llama.cpp --spec-type draft-mtp（记录并联动 MTP 投机策略）
-    int32_t mtp_draft_max = 4;       // MTP 投机草稿最大步数建议值
+    // Qwen4 运行时策略字段：
+    // - lazy_mode_auto: 在 EdgeLlmEngine::load() 内强制 use_mmap=true / use_mlock=false（实际生效）
+    // - spec_type_mtp / mtp_draft_max: 校验级配置编排字段，不在 libllama 路径内伪装原生 MTP 调度；
+    //   完整原生 MTP 投机解码与 mmproj 多模态请使用 Step 1 prepare_qwen4_gguf.sh 的 llama-server 路径
+    bool lazy_mode_auto = true;
+    bool spec_type_mtp = false;
+    int32_t mtp_draft_max = 4;
 
     bool pin_big_cores = false;      // Linux 下按 cpufreq 最高主频自动绑大核
     int32_t pin_core_count = 4;
@@ -849,9 +852,9 @@ void EdgeLlmEngine::maybe_pin_big_cores() {
 
 std::string EdgeLlmEngine::qwen4_runtime_flags_summary() const {
     std::ostringstream oss;
-    oss << "lazy_mode=" << (cfg_.lazy_mode_auto ? "auto" : "off")
-        << " spec_type=" << (cfg_.spec_type_mtp ? "draft-mtp" : "none")
-        << " mmproj=" << (cfg_.mmproj_path.empty() ? "none" : cfg_.mmproj_path);
+    oss << "lazy_mode=" << (cfg_.lazy_mode_auto ? "auto(mmap=on,mlock=off)" : "off")
+        << " spec_type_cfg=" << (cfg_.spec_type_mtp ? "draft-mtp(orchestration-only)" : "none")
+        << " mmproj_cfg=" << (cfg_.mmproj_path.empty() ? "none" : cfg_.mmproj_path + "(orchestration-only)");
     return oss.str();
 }
 
@@ -866,6 +869,14 @@ bool EdgeLlmEngine::load(const EngineConfig& cfg, std::string* err_out) {
     }
     if (cfg_.n_ctx <= 0 || cfg_.n_batch <= 0) {
         if (err_out) *err_out = "n_ctx 与 n_batch 必须为正整数";
+        return false;
+    }
+    if (!cfg_.mmproj_path.empty() && !std::filesystem::exists(cfg_.mmproj_path)) {
+        if (err_out) *err_out = "mmproj_path 文件不存在: " + cfg_.mmproj_path;
+        return false;
+    }
+    if (cfg_.spec_type_mtp && cfg_.mtp_draft_max < 1) {
+        if (err_out) *err_out = "启用 spec_type_mtp 时 mtp_draft_max 必须 >= 1";
         return false;
     }
 
@@ -1232,8 +1243,10 @@ GenerateResult EdgeLlmEngine::generate(const std::string& prefix_prompt,
 }  // namespace edgellm
 ```
 
-::: info 关于 `lazy_mode_auto` / `spec_type_mtp` / `mmproj_path` 的版本说明
-截至 2026 年 12 月，**`--lazy-mode auto`** 与 **`--spec-type draft-mtp`** 在 `llama.cpp` CLI / `llama-server` 侧已原生支持。本工程的 `EngineConfig` 将这三个参数提升为一等配置字段并在 `load()` 中强制联动 `use_mmap=true / use_mlock=false` 以保障 PLE 懒加载生效；多模态图像特征编码与原生 MTP 投机草稿调度可在 Step 1 的 `prepare_qwen4_gguf.sh`（`llama-server` 模式）直接启用，也可随 `libllama` 后续 C API 稳定导出后无缝接入 `EdgeLlmEngine`。
+::: info 诚实边界说明：`lazy_mode_auto` / `spec_type_mtp` / `mmproj_path`
+1. **`lazy_mode_auto`**：在 `EdgeLlmEngine::load()` 内真实强制生效为 `use_mmap=true / use_mlock=false`，确保 `~20.5B` PLE/Engram 静态查表走磁盘页缓存按需换入，不被 `mlock` 锁死常驻内存；
+2. **`spec_type_mtp` 与 `mmproj_path`**：当前在 `EdgeLlmEngine` 内仅为**经过合法性校验的配置/编排字段**（校验 `mmproj_path` 存在性与 `mtp_draft_max >= 1`，并在启动日志中显式标注 `orchestration-only`），**未直接在 `libllama` 路径中挂载原生 MTP 草稿循环或 Vision 编码器**；
+3. **生产执行路径**：完整的原生 `--lazy-mode auto`、`--spec-type draft-mtp` 与 `--mmproj` 推理能力目前通过 Step 1 的 `tools/prepare_qwen4_gguf.sh`（`llama-server` 路径）直接提供，简历与面试中请严格区分两者边界。
 :::
 
 下一步进入控制与工业规约核心：**[Step 4：Thinking 流式分离、GBNF 工具调用与 `0x68`/CRC16 工业网关 →](/edge-ai/project/step4-thinking-gbnf-and-protocol)**。

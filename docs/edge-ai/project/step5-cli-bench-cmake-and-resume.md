@@ -17,7 +17,7 @@ description: 完整可编译 main.cpp（chat|tool|bench|kernel-bench|gateway 5 �
 - **`chat`**：流式终端 + `<think>` 暗青色分离 + 前缀缓存（需 `-DENABLE_LLAMA=ON`）；
 - **`tool`**：GBNF 强约束 JSON + 安全边界校验（需 `-DENABLE_LLAMA=ON`）；
 - **`bench`**：4 组合 `PrefixCache OFF/ON × Thinking OFF/ON` P50/P95 基准压测 + CSV 导出（需 `-DENABLE_LLAMA=ON`）；
-- **`kernel-bench`**：**零模型直跑！** 64B 对齐 Arena + 手写 `Q4_0`/`Q4_K` AVX2/NEON 微内核精度与加速比基准；
+- **`kernel-bench`**：**零模型直跑！** 64B 对齐 Arena + 手写 `Q4_0`/`Q4_K` + **`Q4_0×Q8_0` (`maddubs`/`sdot`) 多线程**微内核 4 档精度与加速比基准；
 - **`gateway`**：**支持零模型 `--json` 直测与 `--model` LLM 驱动双模式！** `JSON -> ToolRegistry 安全校验 -> 0x68/CRC16-Modbus 组帧 -> TCP 发送 -> ACK/NACK 与超时重传`。
 
 ```cpp
@@ -33,6 +33,7 @@ description: 完整可编译 main.cpp（chat|tool|bench|kernel-bench|gateway 5 �
 #include "llm_engine.hpp"
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -71,16 +72,16 @@ void print_usage(const char* prog) {
     std::cout
         << "用法: " << prog << " --mode <chat|tool|bench|kernel-bench|gateway> [选项]\n\n"
         << "运行模式:\n"
-        << "  kernel-bench               零模型直跑：64B Arena + Q4_0/Q4_K SIMD 微内核精度与加速比\n"
+        << "  kernel-bench               零模型直跑：64B Arena + Q4_0/Q4_K + Q4_0xQ8_0 SIMD/MT 4 档基准\n"
         << "  gateway                    工具指令校验 -> 0x68/CRC16-Modbus 组帧 -> TCP 发送与重传\n"
         << "  chat                       交互式流式对话（需 -DENABLE_LLAMA=ON + --model）\n"
         << "  tool                       GBNF 强约束工具调用（需 -DENABLE_LLAMA=ON + --model）\n"
         << "  bench                      4 组合 TTFT/TPS 基准压测（需 -DENABLE_LLAMA=ON + --model）\n\n"
         << "常用选项:\n"
         << "  --model <path>             GGUF 模型路径\n"
-        << "  --mmproj <path>            可选：Qwen4 Vision Tower (--mmproj) 路径\n"
-        << "  --lazy-mode <auto|off>     PLE/Engram SSD mmap 懒加载策略（默认: auto）\n"
-        << "  --spec-type <draft-mtp|none> MTP 投机解码元配置（默认: none）\n"
+        << "  --mmproj <path>            校验级编排字段：多模态路径（原生运行走 llama-server）\n"
+        << "  --lazy-mode <auto|off>     load() 强制 mmap=true/mlock=false 懒加载策略（默认: auto）\n"
+        << "  --spec-type <draft-mtp|none> 校验级编排字段：MTP 配置（原生运行走 llama-server）\n"
         << "  --ctx <int>                上下文长度（默认: 4096）\n"
         << "  --threads <int>            CPU 线程数（默认: 4）\n"
         << "  --ngl <int>                卸载到 GPU/Metal 的层数（默认: 0）\n"
@@ -233,22 +234,77 @@ bool run_single_kernel_bench(edgellm::AlignedArena& arena,
     return max_rel < 1e-4;
 }
 
-int run_kernel_bench_mode() {
+int run_kernel_bench_mode(int threads) {
     edgellm::AlignedArena arena(32ULL * 1024ULL * 1024ULL);
     if (!arena.valid()) {
         std::cerr << "[kernel-bench] Arena 分配失败\n";
         return 1;
     }
+    constexpr int64_t kRows = 2048;
+    constexpr int64_t kCols = 2048;
+    constexpr int kIters = 12;
     const bool ok0 = run_single_kernel_bench<edgellm::BlockQ4_0>(
-        arena, "Q4_0", 2048, 2048, edgellm::kQ4_0BlockSize,
+        arena, "Q4_0xF32", kRows, kCols, edgellm::kQ4_0BlockSize,
         edgellm::quantize_row_q4_0, edgellm::gemv_q4_0_f32);
     const bool okk = run_single_kernel_bench<edgellm::BlockQ4_K>(
-        arena, "Q4_K", 2048, 2048, edgellm::kQ4_KBlockSize,
+        arena, "Q4_KxF32", kRows, kCols, edgellm::kQ4_KBlockSize,
         edgellm::quantize_row_q4_k, edgellm::gemv_q4_k_f32);
+
+    // 追加 Q4_0 x Q8_0 整数点积对拍与计时（与 Step 2 bench_microkernel 完全一致）
+    bool okq8 = false;
+    {
+        edgellm::ArenaScope scope(arena);
+        const int64_t bpr4 = kCols / edgellm::kQ4_0BlockSize;
+        const int64_t bpr8 = kCols / edgellm::kQ8_0BlockSize;
+        float* w_f32 = arena.alloc_array<float>(static_cast<size_t>(kRows * kCols));
+        float* x_f32 = arena.alloc_array<float>(static_cast<size_t>(kCols));
+        auto* w_q4 = arena.alloc_array<edgellm::BlockQ4_0>(static_cast<size_t>(kRows * bpr4));
+        auto* x_q8 = arena.alloc_array<edgellm::BlockQ8_0>(static_cast<size_t>(bpr8));
+        float* y_sc = arena.alloc_array<float>(static_cast<size_t>(kRows));
+        float* y_simd = arena.alloc_array<float>(static_cast<size_t>(kRows));
+        if (w_f32 && x_f32 && w_q4 && x_q8 && y_sc && y_simd) {
+            std::mt19937 rng(20261225u);
+            std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+            for (int64_t i = 0; i < kRows * kCols; ++i) w_f32[i] = dist(rng);
+            for (int64_t i = 0; i < kCols; ++i) x_f32[i] = dist(rng);
+            for (int64_t r = 0; r < kRows; ++r) {
+                edgellm::quantize_row_q4_0(w_f32 + r * kCols, w_q4 + r * bpr4, kCols);
+            }
+            edgellm::quantize_row_q8_0(x_f32, x_q8, kCols);
+
+            edgellm::gemv_q4_0_q8_0_mt(w_q4, x_q8, y_sc, kRows, kCols, 1, edgellm::KernelBackend::Scalar);
+            edgellm::gemv_q4_0_q8_0_mt(w_q4, x_q8, y_simd, kRows, kCols, threads, edgellm::KernelBackend::Simd);
+            double max_rel = 0.0;
+            for (int64_t r = 0; r < kRows; ++r) {
+                const double ae = std::fabs(static_cast<double>(y_simd[r]) - static_cast<double>(y_sc[r]));
+                const double re = ae / std::max(1e-6, std::fabs(static_cast<double>(y_sc[r])));
+                if (re > max_rel) max_rel = re;
+            }
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < kIters; ++i) {
+                edgellm::gemv_q4_0_q8_0_mt(w_q4, x_q8, y_sc, kRows, kCols, 1, edgellm::KernelBackend::Scalar);
+            }
+            const auto t1 = std::chrono::steady_clock::now();
+            for (int i = 0; i < kIters; ++i) {
+                edgellm::gemv_q4_0_q8_0_mt(w_q4, x_q8, y_simd, kRows, kCols, threads, edgellm::KernelBackend::Simd);
+            }
+            const auto t2 = std::chrono::steady_clock::now();
+            const double sc_ms = std::chrono::duration<double, std::milli>(t1 - t0).count() / kIters;
+            const double simd_ms = std::chrono::duration<double, std::milli>(t2 - t1).count() / kIters;
+            std::cout << "[kernel-bench] Q4_0xQ8_0 " << kRows << "x" << kCols
+                      << " (T=" << threads << ") | Scalar=" << std::fixed << std::setprecision(3) << sc_ms << "ms"
+                      << " | " << edgellm::active_q4q8_backend_name() << "=" << simd_ms << "ms"
+                      << " | Speedup=" << std::setprecision(2) << (simd_ms > 0.0 ? sc_ms / simd_ms : 0.0) << "x"
+                      << " | max_rel_err=" << std::scientific << std::setprecision(2) << max_rel
+                      << " | " << (max_rel < 1e-4 ? "PASS" : "FAIL") << "\n";
+            okq8 = (max_rel < 1e-4);
+        }
+    }
+
     std::cout << "[kernel-bench] Arena peak_used=" << std::fixed << std::setprecision(2)
               << static_cast<double>(arena.peak_used()) / (1024.0 * 1024.0)
               << " MiB | RSS=" << edgellm::query_rss_mb(false) << " MB\n";
-    return (ok0 && okk) ? 0 : 1;
+    return (ok0 && okk && okq8) ? 0 : 1;
 }
 
 int run_gateway_mode(const CliOptions& opts) {
@@ -528,7 +584,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    if (opts.mode == "kernel-bench") return run_kernel_bench_mode();
+    if (opts.mode == "kernel-bench") return run_kernel_bench_mode(std::max(1, opts.engine.n_threads));
     if (opts.mode == "gateway")      return run_gateway_mode(opts);
 
     if (opts.mode != "chat" && opts.mode != "tool" && opts.mode != "bench") {
@@ -749,12 +805,13 @@ function(edgellm_apply_opts target_name)
     endif()
 endfunction()
 
-# 1. 零依赖独立微内核基准程序（始终构建！）
+# 1. 零依赖独立微内核基准程序（始终构建！链接 Threads 以支持 gemv_q4_0_q8_0_mt）
 add_executable(bench_microkernel
     src/q4_kernel.cpp
     src/bench_microkernel.cpp
 )
 target_include_directories(bench_microkernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(bench_microkernel PRIVATE Threads::Threads)
 edgellm_apply_opts(bench_microkernel)
 
 # 2. 主程序 edgellm_cli
@@ -811,9 +868,9 @@ cmake --build build -j
 # 2. Qwen4 架构内存精算（含 --lazy-ple 模拟 SSD mmap）
 python3 tools/mem_estimator.py --compare-all --ctx 32768 --quant Q4_K_M --lazy-ple
 
-# 3. 独立微内核精度 (< 1e-4) 与 AVX2+FMA 加速比验证
-./build/bench_microkernel
-./build/edgellm_cli --mode kernel-bench
+# 3. 独立微内核 4 档精度 (< 1e-4)、Q8 误差与 AVX2 maddubs / NEON sdot 加速比验证
+./build/bench_microkernel --threads 4
+./build/edgellm_cli --mode kernel-bench --threads 4
 
 # 4. 工业 0x68/CRC16-Modbus 网关 + 重传闭环验证（开两个终端，或后台起 mock 主站）
 python3 tools/mock_scada_station.py --port 19068 --drop-first 1 --once &
@@ -841,10 +898,10 @@ cmake --build build-llama -j
 - **S / T（背景与目标）**：围绕 2026 年 12 月开源的 `Qwen4-35B-A3B`（3:1 Gated DeltaNet/QSA + 20.5B PLE/Engram 查表 + MTP 投机头），解决端侧大模型部署中内存估算失真、长系统规约重复 Prefill、思考流标签被分词切碎以及工具调用缺少工业协议闭环的 4 类核心工程痛点。
 - **A（核心行动）**：
   1. 构建 Qwen4-First 内存与带宽精算器 `mem_estimator.py`，拆解 MoE 主干、`--lazy-mode auto` 懒加载 PLE/Engram（SSD `mmap`）、QSA 稀疏 KV 与 DeltaNet 固定递归状态，精准预测显存/RAM/SSD 三级卸载边界；
-  2. **零依赖手写 64B 对齐 `AlignedArena` 线性内存池与 GGML 兼容 `Q4_0`/`Q4_K` Decode GEMV 微内核**，实现标量参考、x86 AVX2+FMA 与 ARM64 NEON 条件编译双向量核，并通过独立基准完成精度对拍与性能评估；
-  3. 基于现代 `libllama` C API 封装 Move-Only RAII `EdgeLlmEngine`（集成 `lazy_mode_auto`/`spec_type_mtp`/`mmproj_path` 配置与 Linux `cpufreq` 大核绑核），落地 `llama_state_seq_get/set_data` KV + DeltaNet 双轨快照缓存与防 double-accept 隔离采样链；
+  2. **零依赖手写 64B 对齐 `AlignedArena` 线性内存池与 GGML 兼容 `Q4_0`/`Q4_K`/`Q8_0` 微内核**：完整实现 `Q4×F32` 与 **`Q4_0×Q8_0` 整数点积**（x86 AVX2 `_mm256_maddubs_epi16` + 零点抵消 + `_mm256_madd_epi16`；ARM64 NEON `vdotq_s32` + 非 DotProd `vmull_s8`/`vpadalq_s16` 回退）及 **`std::thread` 轻量行切片 GEMV**，通过 4 档独立基准完成 SIMD/Scalar 严格对拍（`< 1e-4`）与 `Q8` 量化误差评估；
+  3. 基于现代 `libllama` C API 封装 Move-Only RAII `EdgeLlmEngine`（`lazy_mode_auto` 强制 `use_mmap=true / use_mlock=false`，`spec_type_mtp`/`mmproj_path` 作为校验级配置编排字段，原生 MTP/多模态执行走 `llama-server`），落地 Linux `cpufreq` 大核绑核、`llama_state_seq_get/set_data` KV + DeltaNet 双轨快照缓存与防 double-accept 隔离采样链；
   4. 自研跨 Token 边界安全 `<think>`/`</think>` 流式有限状态机、`ToolRegistry` 动态 GBNF 语法生成与 RFC 8259 严格解析，并通过 **`0x68` 起始 + 长度 + 指令码 + Payload + CRC16-Modbus** 二进制帧经 TCP 下发，支持 ACK/NACK 与超时重传。
-- **R（量化结果）**：在 `[硬件环境]` 上通过 AddressSanitizer 验收 **0 内存泄漏、0 未定义行为**；手写 `Q4_0`/`Q4_K` AVX2+FMA 微内核较标量参考提速 **`[X]x` / `[Y]x`**，最大相对误差 `< 1e-4`；`0x68` 网关通过丢包注入验证 100% 自动重传与 ACK 闭环；在 `[目标算力平台]` 跑通 `Qwen4` 前缀缓存场景，TTFT P50 加速 **`[Z]x`**，GBNF 工具调用 JSON 合法率达 **100%**。
+- **R（量化结果，请替换为实测数据，切勿编造）**：在 `[硬件环境]` 上通过 AddressSanitizer 验收 `[ASan 结果：0 泄漏 / 0 UB]`；手写 `Q4_0×F32` / **`Q4_0×Q8_0`（`maddubs`/`sdot`）** / `Q4_K×F32` 微内核较标量基准分别提速 **`[X1]x` / `[X2]x` / `[Y]x`**，SIMD vs Scalar 最大相对误差 `< 1e-4`（`Q8_0` 量化误差 RMSE=`[E]`）；`0x68` 网关通过丢包注入验证自动重传与 ACK 闭环；在 `[目标算力平台]` 实测 `PrefixStateCache` 将长规约 TTFT P50 降低 **`[Z]x`**，GBNF 工具调用 JSON 结构合法率达 `[R]%`。
 
 ---
 
