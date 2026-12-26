@@ -129,6 +129,8 @@ sudo jetson_clocks
 ```
 
 > **为什么不给 Action Head 开 `--int8`？** 正如 14.3 节推导：在 `trtexec` 中应给视觉/主干按需尝试 `--fp16` / `--int8` / `--stronglyTyped`，而 `action_head.onnx` **死守 `--fp16`（或在 ONNX 图内用 QDQ 仅排除动作回归输出层）**！
+>
+> **JetPack 7.2（2026-12）提示**：**Jetson Orin 与 Thor** 已统一到 **JetPack 7.x（7.2 为 Ubuntu 24.04 + CUDA 13.2，SBSA 架构）**，请使用 JetPack 内置匹配的 TensorRT 版本，切勿强行覆盖安装桌面 x86 的 TensorRT 11.x 包。
 
 ### 14.5.2 CUDA Graph 录制整段 Multi-Step Action Head（消除 Launch 墙）
 

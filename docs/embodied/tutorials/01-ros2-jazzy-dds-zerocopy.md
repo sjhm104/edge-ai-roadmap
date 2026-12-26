@@ -19,12 +19,12 @@ description: 面向 C/C++ 与电力通信规约工程师的 ROS 2 Jazzy (Ubuntu 
 
 在 2025–2029 的现代机器人工程周期中，**ROS 2 Jazzy Jalisco（LTS，官方长期支持至 2029 年 5 月）** 的唯一 **Tier-1 一等支持 Linux 发行版正是 Ubuntu 24.04 LTS（Noble Numbat）**。你的 **VMware Workstation + Ubuntu 24.04.5 LTS** 开箱即带 **GCC 13、CMake 3.28、Python 3.12 与 Linux 6.8+/HWE 内核**，与 Jazzy 构成现代 C++17/20 机器人开发的最佳基座：
 
-| 维度 | Ubuntu 24.04.5 LTS + ROS 2 Jazzy（本章主线） | Ubuntu 22.04 LTS + ROS 2 Humble（历史存量） |
-| :--- | :--- | :--- |
-| **LTS 支持周期** | **2024.05 – 2029.05（当前主力 LTS）** | 2022.05 – 2027.05（逐步进入维护后期） |
-| **系统编译器与工具链** | **GCC 13 · CMake 3.28 · Python 3.12**（原生支持 C++20/23 与现代构建） | GCC 11.4 · CMake 3.22 · Python 3.10 |
-| **ROS 2 核心架构演进** | 新增低开销 `EventsExecutor`、进程内零拷贝支持 `TRANSIENT_LOCAL`、官方二进制内置 `rmw_zenoh_cpp`、全新 `ROS_AUTOMATIC_DISCOVERY_RANGE` | 仍沿用旧版 `ROS_LOCALHOST_ONLY`；部分旧款板端镜像出厂预装 Humble |
-| **VMware Workstation 兼容性** | **100% 原生契合**：DDS 通信、`rclcpp` 零拷贝、`ros2_control`、`TF2`、SocketCAN `vcan0`、MuJoCo CPU 仿真全部在纯 x86-64 AVX2 虚拟机内流畅运行，**零 GPU 依赖** | 若遇极少数仅提供 Humble 二进制的第三方老 SDK，在 Ubuntu 24.04 宿主机内起一个 `osrf/ros:humble-desktop` Docker 容器即可秒级兼容 |
+| 维度 | Ubuntu 24.04.5 LTS + **ROS 2 Jazzy（本章主线）** | Ubuntu 26.04 LTS + ROS 2 **Lyrical Luth**（2026-05 新 LTS） | Ubuntu 24.04 / 22.04 历史存量 |
+| :--- | :--- | :--- | :--- |
+| **LTS 支持周期** | **2024.05 – 2029.05（Ubuntu 24.04 稳健主力）** | **2026.05 – 2031.05（新一代 LTS，需升级 Ubuntu 26.04）** | `Kilted Kaiju`（2025.05–**2026.12 EOL**）；`Humble`（2022.05–2027.05） |
+| **系统编译器与工具链** | **GCC 13 · CMake 3.28 · Python 3.12** | 新一代 26.04 工具链 | Humble 为 GCC 11.4 / Python 3.10 |
+| **ROS 2 核心架构演进** | `EventsExecutor`、进程内零拷贝支持 `TRANSIENT_LOCAL`、`rmw_zenoh_cpp` 可选、`ROS_AUTOMATIC_DISCOVERY_RANGE` | **Tier-1 Eclipse Zenoh RMW**、**`EventsCBGExecutor`**、原生 Python `asyncio` | Humble 沿用旧版 `ROS_LOCALHOST_ONLY` |
+| **VMware Workstation 兼容性** | **100% 原生契合**：与你的当前虚拟机直接匹配，全部生态包（Nav2 / `ros2_control` / `slam_toolbox`）最稳定 | 新项目/重装系统可关注；面试建议主动了解其 Zenoh 与执行器演进 | 旧 Humble 二进制 SDK 可用 Docker `osrf/ros:humble-desktop` 隔离 |
 
 ### 1.1.1 Ubuntu 24.04.5 LTS 一步到位安装 ROS 2 Jazzy（`apt` 官方二进制源）
 

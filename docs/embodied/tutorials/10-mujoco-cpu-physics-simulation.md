@@ -40,18 +40,20 @@ description: 面向 VMware Workstation + Ubuntu 24.04.5 LTS 纯 CPU（无 GPU �
 遵循 [端侧 AI 第 24 章](/edge-ai/tutorials/24-cmake-cross-compile-delivery) 提倡的**隔离绿色安装规范**，不要把预编译库拷入 `/usr/lib`，直接解压至 `~/third_party/mujoco`：
 
 ```bash
-# 1. 创建第三方库目录并下载官方预编译 C/C++ SDK（以 3.2.7 x86_64 为例）
+# 1. 创建第三方库目录并下载官方预编译 C/C++ SDK（截至 2026-12 最新 4.2.0 x86_64；3.2.x 同样兼容基础 C API）
 mkdir -p ~/third_party && cd ~/third_party
-wget https://github.com/google-deepmind/mujoco/releases/download/3.2.7/mujoco-3.2.7-linux-x86_64.tar.gz
+wget https://github.com/google-deepmind/mujoco/releases/download/4.2.0/mujoco-4.2.0-linux-x86_64.tar.gz
 
 # 2. 解压并建立无版本号软链接，方便后续 CMake / g++ 脚本统一引用
-tar -xzf mujoco-3.2.7-linux-x86_64.tar.gz
-ln -sfn ~/third_party/mujoco-3.2.7 ~/third_party/mujoco
+tar -xzf mujoco-4.2.0-linux-x86_64.tar.gz
+ln -sfn ~/third_party/mujoco-4.2.0 ~/third_party/mujoco
 
 # 3. 校验核心头文件与动态库就位
 ls -lh ~/third_party/mujoco/include/mujoco/mujoco.h \
        ~/third_party/mujoco/lib/libmujoco.so
 ```
+
+> **MuJoCo 4.x（2026 年底最新）核心变化**：`4.0.0` 引入 **MuJoCo Studio**（Dear ImGui + Filament PBR 查看器）与成熟软体求解器；`4.1.0` 新增便携 SIMD 指令内核，**纯 CPU 步进平均再提速约 `1.4×`**；`4.2.0` 新增空间肌腱绞盘摩擦与 `mjENBL_PRIMALNOSLIP`。标准无头 C API（`mj_loadXML` / `mj_step`）保持平滑衔接。
 
 ::: tip 可选离屏渲染说明
 本章 C++ 控制闭环采用 **Headless 纯计算模式**，不需要任何显卡库。若后续在 Python（`pip install mujoco`）中需要离屏渲染虚拟相机 RGB 图像供 VLA 推理测试，可在 Ubuntu 24.04.5 LTS 上安装软件光栅化后端：
@@ -202,6 +204,8 @@ sudo apt update && sudo apt install -y \
 ```
 
 > **Jazzy 编译 `mujoco_ros2_control` 小贴士**：从源码拉取 `moveit/mujoco_ros2_control`（或官方维护的 `jazzy` 分支）放入 `~/ros2_ws/src` 后，指定环境变量 `export MUJOCO_DIR=$HOME/third_party/mujoco` 再执行 `colcon build --packages-select mujoco_ros2_control --cmake-args -DCMAKE_BUILD_TYPE=Release` 即可复用刚才安装的绿色预编译 SDK。
+>
+> **机械臂避障规划衔接（`MoveIt 2`）**：在真实协作臂项目里，`MoveIt 2`（`ros-jazzy-moveit`）通常作为上层 **碰撞感知运动规划器**（调用 OMPL / Pilz 生成无碰 `JointTrajectory`），通过标准的 `FollowJointTrajectory` Action 下发给同一套 `ros2_control` `joint_trajectory_controller`——底层无需改一行代码即可在 `MuJoCo` 仿真与真机 `SocketCAN` 之间切换。
 
 ---
 

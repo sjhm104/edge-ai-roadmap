@@ -61,7 +61,14 @@ description: 贯通端侧 AI 推理部署课程与机器人硬实时运动控制
 | :--- | :--- | :--- | :--- |
 | **ACT（Action Chunking with Transformers）** | ALOHA / Mobile ALOHA / LeRobot | 条件变分自编码器（CVAE）+ Transformer 解码器**单次前向**直接吐出 $H$ 步动作块 | **端侧延迟最低（5–15 ms）**，纯确定性前向最易部署到 RKNN/ORT；但面对多模态强分叉动作（如“绕左或绕右都可以”）表达力略逊于生成式策略 |
 | **Diffusion Policy（扩散策略）** | DDIM / DP3 | 从高斯噪声出发，执行 $N=10\text{–}20$ 步迭代去噪（UNet / DiT）生成多模态动作块 | 擅长复杂非凸灵巧操作（多峰动作分布绝不“取平均撞柱子”）；但迭代去噪步数多，**纯 CPU 较吃力，在 Jetson Orin 上强依赖 FP16 + CUDA Graph** |
-| **Flow Matching（流匹配）** | $\pi_0$（Pi-Zero）/ SmolVLA | 基于条件流匹配学习从噪声到动作流形的直线 ODE 速度场，仅需 **$N=3\text{–}10$ 步 Euler 积分** | **2026 端侧具身最热门平衡点**：兼具 Diffusion 的多模态分布建模能力与极少采样步数，且与 VLM 骨干共享 KV Cache 效率极高 |
+| **Flow Matching（流匹配）** | $\pi_0$ / **$\pi_{0.5}$** / SmolVLA | 基于条件流匹配学习从噪声到动作流形的直线 ODE 速度场，仅需 **$N=3\text{–}10$ 步 Euler 积分** | **2026 端侧具身最热门平衡点**：兼具多模态分布建模与极少采样步数；$\pi_{0.5}$ 进一步增强长时序子任务规划 |
+
+::: info 2026 年底具身 VLA 代表模型速览
+- **`SmolVLA`（`< 0.5B`，LeRobot 生态）**：专为本地消费级 GPU / 边缘算力设计的轻量 VLA，适合作为你在 Orin/单卡上从代理策略迈向真视觉 VLA 的第一站。
+- **`π0.5`（Physical Intelligence / `openpi`）**：在 `π0` 上强化了长时序语义子任务拆解与跨本体泛化能力。
+- **`OpenVLA-OFT`**：通过优化微调引入高效 **Action Chunk** 输出，显著改善原生自回归 OpenVLA 频率偏低、动作不连贯的问题。
+- **`NVIDIA Isaac GR00T N1.7`**：面向通用人形机器人的开源基座，与 `Isaac Sim` / `Cosmos` 世界模型紧耦合，偏重工作站/Thor/AGX Orin 算力平台。
+:::
 
 ---
 

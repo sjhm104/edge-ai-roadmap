@@ -92,6 +92,13 @@ sudo apt install -y ros-jazzy-pinocchio libeigen3-dev liburdfdom-dev
 
 > **头文件与链接路径检查**：使用 `ros-jazzy-pinocchio` 安装后，执行 `source /opt/ros/jazzy/setup.bash` 即可通过 CMake 的 `find_package(pinocchio REQUIRED)` 自动定位头文件与动态库；若未安装到默认路径，也可通过 `pkg-config --cflags --libs pinocchio` 检查。
 
+::: warning Pinocchio v4.0–v4.2.0（2026 年 4 月起）API 破坏性变更提示
+`Pinocchio` 已进入 **v4.x（截至 2026-12 最新 `v4.2.0`）**，新增原生闭环运动学/接触约束 API（`lcaba`、`ADMMConstraintSolverTpl`、`PGSConstraintSolverTpl`），并伴随三处常见破坏性变更（ROS 2 Jazzy 上游包同步后也可能遇到）：
+1. `pinocchio::BiasZeroTpl` 已废弃 → 改用 **`pinocchio::MotionZeroTpl`**；
+2. `pinocchio::fusion::JointVisitorBase` → 改用 **`pinocchio::fusion::JointUnaryVisitorBase`**；
+3. **URDF/MJCF/SDF 解析器不再自动补建 `root_joint` Frame**（若旧代码强依赖旧行为或老接口，编译期加 `-DPINOCCHIO_ENABLE_COMPATIBILITY_WITH_VERSION_2` 过渡）。
+:::
+
 ---
 
 ## 05.4 完整可编译 C++17 Pinocchio 基准实战（`pinocchio_dynamics_lab`）
@@ -482,6 +489,14 @@ g++ -O2 -std=c++17 -Wall -Wextra planar_2dof_dynamics.cpp -o planar_2dof_dynamic
 | **Pinocchio `crba()` 之后 $M$ 不对称！** | **全球最高频 Pinocchio Bug**：`pinocchio::crba()` 出于速度优化**只填充上三角矩阵**！必须手动加上 `data.M.triangularView<Eigen::StrictlyLower>() = data.M.transpose().triangularView<Eigen::StrictlyLower>();` |
 | **URDF 惯量矩阵报错或仿真爆炸** | CAD 导出的 `inertial` 未满足物理可实现约束（主惯量不满足三角不等式 $I_x + I_y \ge I_z$ 或质心填反），需用 MeshLab / 校验脚本核对 |
 | **面试问：重力补偿在真机上为什么还会略微下垂/沉重？** | ① URDF 估算质量/质心与真实线缆、电机壳体存在偏差；② 未补偿减速器静摩擦/库仑摩擦；③ 缺少辨识（System Identification） |
+
+### 真机系统辨识（System Identification）工程速览
+
+再精确的 `Pinocchio` 刚体动力学，上真机前若不辨识物理参数，前馈补偿仍可能误差 10%–30%。最小可行辨识四步法：
+1. **转矩常数 $K_t$ 与零偏标定**：空载悬停测多姿态稳态电流，校验电机电流↔实际力矩比例。
+2. **摩擦力模型辨识（库仑 + 粘滞）**：单轴低速/中速/高速往返扫掠，拟合 $\tau_f(\dot{q}) = f_c \cdot \text{sign}(\dot{q}) + b_v \dot{q}$（注意过零点加 `tanh(k * qd)` 平滑防抖）。
+3. **惯量参数最小二乘辨识**：利用动力学参数线性化特性 $Y(q,\dot{q},\ddot{q})\,\pi = \tau$，跑激励轨迹采集数百秒数据，用最小二乘求解等效质量、质心一阶矩与转子折算惯量 `armature`。
+4. **回写验证**：将辨识参数回填至 `URDF`/`MJCF` 与控制器前馈模型，用留出轨迹复核残差是否收敛到噪声水平。
 | **面试问：为什么 RNEA 能直接做无传感器碰撞检测？** | 利用动量观测器（Momentum Observer）估算外力残差 $\hat{\boldsymbol{\tau}}_{\text{ext}}$，当 $|\hat{\tau}_{\text{ext}, i}|$ 超过阈值时即判定发生意外碰撞，无需在每个连杆贴昂贵的力矩膜 |
 | **面试问：浮动基人形机器人中 Pinocchio 的 `nq` 和 `nv` 为什么差 1？** | 基座旋转使用 **4 维单位四元数**（所以位置向量多 1 维：`nq = n + 7`），而速度/角速度在李代数切空间是 **3 维向量**（所以 `nv = n + 6`）！ |
 
