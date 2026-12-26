@@ -17,10 +17,10 @@ description: 深度对比 5 大端侧推理引擎选型矩阵、多线程共享�
 
 | 推理引擎 | 最佳目标硬件 | 模型格式 | 核心运行库体积 | 算子覆盖率 | 核心优势与典型短板 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **ONNX Runtime** | x86 CPU / 通用 ARM64 / DirectML / CUDA | 原生 `.onnx` | 中大（15–60 MB） | **极高（标准基准）** | 零转换直接跑 ONNX，跨平台研发基线首选；但在无 NPU 的轻量 ARM 板上纯 CPU 速度略逊 NCNN |
+| **ONNX Runtime** | x86 CPU / 通用 ARM64 / DirectML / CUDA | 原生 `.onnx` | 中大（15–60 MB） | **极高（标准基准）** | 截至 2026-12 最新 **`v1.32.0`**（ONNX 1.23.2 / Opset 28、CPU/GPU 混合 MoE 卸载与 AVX2/AVX-512 QMoE 核）；零转换直跑 |
 | **NCNN** | **移动端 / 嵌入式 ARM CPU（无 NPU）**、Vulkan GPU | `.param` + `.bin` | **极小（1–3 MB）** | 高（CNN/YOLO 极强） | 腾讯开源、无任何第三方依赖、手写极致 ARM NEON/FP16/INT8 汇编；Transformer 新算子生态弱于 ORT |
 | **MNN** | 移动端 ARM CPU / OpenCL / Metal | `.mnn` | 小（2–5 MB） | 高（含端侧 LLM 生态） | 阿里开源、图优化与动态 Shape 支持极好，近年在端侧 SLM 推理发力极猛 |
-| **TensorRT 10.x** | **NVIDIA Jetson Orin / 工业 RTX GPU** | `.engine` / `.plan` | 大（依赖 CUDA/cuDNN） | 高（支持 Plugin 扩展） | NVIDIA 硬件上**绝对的吞吐王者**（FP16/INT8/FP8 + 极致算子融合）；强绑定具体 GPU 架构与版本 |
+| **TensorRT 10.x / 11.x** | **NVIDIA Jetson Orin / Thor / 工业 RTX GPU** | `.engine` / `.plan` | 大（依赖 CUDA/cuDNN） | 高（支持 Plugin 扩展） | NVIDIA 硬件上**吞吐王者**（FP16/INT8/FP8/NVFP4）；桌面端已至 11.x，**Jetson Orin/Thor 须用 JetPack 7.x 内置匹配版** |
 | **RKNN / 厂商 NPU SDK** | **国产 NPU（RK3588 / 地平线 / 昇腾 / 算能）** | `.rknn` / `.bin` / `.om` | 极小（运行时驱动） | 中（偏重标准 CNN/常规 Transformer） | **性价比之王**（6 TOPS INT8 低至 3–5 W）；需离线转换，非常规算子易触发 CPU Fallback |
 
 ---

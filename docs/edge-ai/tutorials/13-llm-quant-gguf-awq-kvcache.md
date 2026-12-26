@@ -124,6 +124,18 @@ static constexpr int8_t kvalues_iq4nl[16] = {
 
 配合二级缩放因子（每 32 权重子组占 6-bit scale，拆进 `scales_l[4]` 和 `scales_h`），总字节数压缩到 **`136 B / 256 = 4.25 bpw`**，在同等体积下配合 `imatrix` 的困惑度（PPL）常明显优于无校准的 `Q4_0` 甚至逼近 `Q4_K_M`！
 
+### 13.3.5 2026 新一代硬件原生格式：`MXFP4 / NVFP4`（块浮点）
+
+截至 2026 年底，**`Qwen4-35B-A3B`** 与 **`Mistral-5-Nano`** 等新模型开始原生携带 **OCP Microscaling `MXFP4`** 与 **`NVFP4`** 块浮点格式（相比 `Q4_0` 均匀整数，更契合 Blackwell / Thor / 新一代 NPU 硬件解码）：
+
+| 格式 | 元素编码 | 分组大小 | 共享块缩放因子 | 有效位宽 (bpw) | 工程特点 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`MXFP4`** | `FP4 E2M1`（1s+2e+1m，16 个非均匀浮点值） | `32` | `E8M0`（1 B 纯 2 的幂指数） | **`4.25 bpw`** | OCP 开放标准，移位即可还原，极易硬件流水化 |
+| **`NVFP4`** | `FP4 E2M1` | `16` | `E4M3 FP8`（1 B）+ 组级 FP32 scale | **`~4.50 bpw`** | 更细粒度块缩放 + 浮点缩放，动态范围与精度优于 `MXFP4` |
+| **`Q4_K_M`（对照）** | `4-bit` 均匀整数 | `256`（8×32） | 嵌套 `FP16 d/dmin` + 6-bit 子缩放 | **`~4.85 bpw`** | CPU / Apple Silicon / `llama.cpp` 生态最通用 |
+
+> **选型直觉**：在 **CPU / 虚拟机 / Apple Silicon / 混部** 走 `llama.cpp` → 优先 `Q4_K_M` / `UD-IQ4_XS`（部分新版 `llama.cpp` 也已原生支持 `MXFP4`）；在 **Blackwell / Thor 等原生 FP4 Tensor Core** 硬件上 → 优先 **`NVFP4 / MXFP4`**，直接压满硬件 FP4 吞吐。
+
 ---
 
 ## 13.4 `imatrix`（重要性矩阵）：3–4 Bit 与 MoE 量化的保命稻草

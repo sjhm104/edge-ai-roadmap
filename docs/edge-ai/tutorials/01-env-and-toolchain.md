@@ -39,7 +39,7 @@ description: 从零构建 VMware Ubuntu（兼顾 WSL2 / 原生 Linux）双轨端
 
 | 配置项 | 推荐值 | 工程原因 |
 | :--- | :--- | :--- |
-| **镜像版本** | **Ubuntu 24.04.5 LTS (Noble Numbat)** | 原生匹配 **ROS 2 Jazzy Jalisco**，默认 GCC 13.3 / CMake 3.28 / OpenCV 4.6；若遇旧版 `rknn-toolkit2` 缺 24.04 wheel，用 Ubuntu 22.04 Docker 容器隔离即可 |
+| **镜像版本** | **Ubuntu 24.04.5 LTS (Noble Numbat)** | 原生匹配 **ROS 2 Jazzy Jalisco**，默认 GCC 13.3 / CMake 3.28 / OpenCV 4.6；且 **`rknn-toolkit2 v2.5.0+` / `rknn-llm v2.0.0+` 已官方原生支持 Ubuntu 24.04 + Python 3.12**（不再强制要求 Docker 22.04） |
 | **内存 (RAM)** | **8 GB（零模型验收）/ 16 GB+（本地推理）** | 在 8 GB VMware 内可完整编译运行 `EdgeLLM-Runtime Pro` 的手写 SIMD INT4 微内核、Arena 内存池与 `0x68` 协议网关；如需本地加载大模型或跑量化校准建议 16 GB+ |
 | **处理器** | **4～8 核**（至少留 2 核给 Windows 宿主） | 留足宿主调度余量，跑 `OpenMP` 或多线程 TPS 压测时数据更稳定 |
 | **虚拟磁盘** | **80 GB～100 GB**（精简/动态置备） | PyTorch + OpenCV + `llama.cpp` 编译产物 + GGUF 模型权重轻松占 30～50 GB |
@@ -175,8 +175,8 @@ pkg-config --cflags --libs opencv4
 ```bash
 mkdir -p ~/third_party && cd ~/third_party
 
-# 以 v1.19.2 Linux x64 CPU 版本为例（若需 GPU 版，将 linux-x64 替换为 linux-x64-gpu）
-ORT_VER="1.19.2"
+# 以 v1.32.0 Linux x64 CPU 版本为例（截至 2026-12 最新；集成 ONNX 1.23.2 / Opset 28 与 QMoE 内核；旧项目用 1.19.2 同样兼容）
+ORT_VER="1.32.0"
 wget "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VER}/onnxruntime-linux-x64-${ORT_VER}.tgz"
 
 # 解压并建立稳定的软链接，便于 CMakeLists.txt 统一引用
@@ -200,7 +200,7 @@ ls -la ~/third_party/onnxruntime/lib/
 | `lib/libonnxruntime.so` | 运行时核心动态链接库（链接时加 `-lonnxruntime`） |
 
 ::: info 关于 `LD_LIBRARY_PATH` 与 `RPATH`
-在构建 C++ 程序链接 `libonnxruntime.so` 时，如果在运行时看到 `error while loading shared libraries: libonnxruntime.so.1.19.2: cannot open shared object file`，有两种解决方式：
+在构建 C++ 程序链接 `libonnxruntime.so` 时，如果在运行时看到 `error while loading shared libraries: libonnxruntime.so.1.x: cannot open shared object file`，有两种解决方式：
 1. **临时运行**：`export LD_LIBRARY_PATH="$HOME/third_party/onnxruntime/lib:$LD_LIBRARY_PATH"`
 2. **工业交付最佳实践（推荐）**：在链接参数或 CMake 中写入 `RPATH`（如 `-Wl,-rpath,$HOME/third_party/onnxruntime/lib` 或 `$ORIGIN/../lib`），让二进制文件自带动态库搜索路径，详见第 24 章。
 :::

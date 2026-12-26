@@ -79,8 +79,8 @@ $$\text{Bank ID} = \left( \frac{\text{Byte Address}}{4} \right) \bmod 32$$
             ▲ 拷贝引擎与计算引擎同时满载，端到端吞吐直逼理论极限！
 ```
 
-::: tip Jetson Orin 特别提示（Unified Memory / Zero-Copy）
-在嵌入式 NVIDIA Jetson Orin 平台上，CPU 与 GPU 物理共享同一颗 LPDDR5 颗粒，没有 PCIe 瓶颈！除了标准 `cudaMallocHost`，还可使用 `cudaHostAlloc(..., cudaHostAllocMapped)` 获取设备端映射指针，实现类似第 16 章 RKNN DMA-BUF 的真正零拷贝！
+::: tip Jetson Orin / Thor 特别提示（JetPack 7.2 · Unified Memory）
+截至 2026 年 12 月，**Jetson Orin 与 Jetson Thor** 已在 **JetPack 7.x（7.2 为 Ubuntu 24.04 + Linux 6.8 + CUDA 13.2，统一 SBSA 架构）** 上合流。CPU 与 GPU 物理共享同一颗 LPDDR5/LPDDR5X 颗粒，没有 PCIe 瓶颈！除了标准 `cudaMallocHost`，还可使用 `cudaHostAlloc(..., cudaHostAllocMapped)` 获取设备端映射指针实现零拷贝；且**板端 TensorRT 必须使用 JetPack 7.x 内置匹配版本，切勿强行覆盖安装桌面 x86 的 TensorRT 11.x 包**。
 :::
 
 ---
